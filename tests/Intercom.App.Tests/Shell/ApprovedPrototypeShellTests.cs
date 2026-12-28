@@ -397,7 +397,7 @@ public sealed class ApprovedPrototypeShellTests
         var handler = codeBehind[incomingStart..incomingEnd];
 
         Assert.DoesNotContain("ShowChatAsync", handler);
-        Assert.Contains("ChatMarkdown.Parse", handler);
+        Assert.Contains("ChatSpeechText.For", handler);
     }
 
     [Fact]

@@ -26,6 +26,13 @@ Plain `dotnet build` is not supported for this project. The .NET SDK's MSBuild
 does not contain `Microsoft.Build.Packaging.Pri.Tasks.dll`, which WinUI resource
 generation uses for both compile and package builds.
 
+## Speech model
+
+The first build of the app needs an internet connection. It downloads the
+speech model (164 MB) to `artifacts\models` and checks its SHA-256 hash. Later
+builds use that file. The model and its voices are part of the MSIX, which is
+about 250 MB. See [ADR-0006](../../docs/adr/0006-local-neural-voice-for-spoken-chat.md).
+
 ## Produce a signed MSIX
 
 From the repository root:

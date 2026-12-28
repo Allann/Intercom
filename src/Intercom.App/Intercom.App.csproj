@@ -33,4 +33,5 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
+  <Import Project="..\Intercom.App.Runtime\Speech.targets" />
 </Project>

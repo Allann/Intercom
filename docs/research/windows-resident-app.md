@@ -62,6 +62,8 @@ The app must also cope with the user disabling desktop-app microphone access at 
 
 ### Local text-to-speech
 
+> [ADR-0006](../adr/0006-local-neural-voice-for-spoken-chat.md) replaces this decision: the Windows voice is now only the fallback.
+
 Use `Windows.Media.SpeechSynthesis.SpeechSynthesizer` and a locally installed `VoiceInformation`; it produces a `SpeechSynthesisStream` from text/SSML using an installed synthesis engine. This supports the agreed type-on-one-side/hear-on-the-other accessibility path without sending text to a cloud speech service. Enumerate installed voices, store the selected voice locally, and provide an audible preview and stop control. [Speech synthesis namespace](https://learn.microsoft.com/en-us/uwp/api/windows.media.speechsynthesis)
 
 ## Acceptance checks for implementation tickets

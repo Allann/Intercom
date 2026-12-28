@@ -41,11 +41,8 @@ public sealed class ChatTtsSettingsStore
     /// released.</summary>
     public event Action<Guid, bool>? Changed;
 
-    /// <summary>The locally-stored preferred <c>VoiceInformation.Id</c>
-    /// (docs/research/windows-resident-app.md: "store the selected voice
-    /// locally") — device-local, not per-peer, since it names one of this
-    /// device's own installed voices. Null means "use the system default
-    /// voice."</summary>
+    /// <summary>The <see cref="Intercom.Speech.SpeechVoice"/> that this device
+    /// uses for all peers. Null means the default voice.</summary>
     public string? SelectedVoiceId
     {
         get { lock (_gate) { return _selectedVoiceId; } }
