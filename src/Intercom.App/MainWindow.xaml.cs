@@ -1412,7 +1412,7 @@ public sealed partial class MainWindow : Window, IResidentWindow
     {
         DiagnosticLog.Current.Error("chat.image-prepare-failed", "Image attachment preparation failed.", ex);
         ClearPendingChatImage();
-        ChatChimeNotice.Text = "Image could not be prepared";
+        ChatChimeNotice.Text = ex is ChatImageUnreadableException ? ex.Message : "Image could not be prepared";
         ShowChatChime();
     }
 

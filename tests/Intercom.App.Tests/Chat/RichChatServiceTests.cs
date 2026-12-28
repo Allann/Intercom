@@ -1,13 +1,19 @@
 using Intercom.Chat;
 using Intercom.ControlChannel;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using Windows.Graphics.Imaging;
 using Xunit;
 
 namespace Intercom.App.Tests.Chat;
 
 public sealed class RichChatServiceTests
 {
+    /// <summary>The receiver examines an image after the last frame returns.</summary>
+    static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 500 && !condition(); i++) await Task.Delay(10);
+        Assert.True(condition(), "The expected state was not reached in time.");
+    }
+
     [Fact]
     public async Task TypingSignal_IsEphemeralAndExpiresWithoutBecomingAMessage()
     {
@@ -49,19 +55,8 @@ public sealed class RichChatServiceTests
         var (senderTransport, receiverTransport) = LinkedChatTransport.CreatePair();
         var sender = new RichChatService(senderTransport);
         var receiver = new RichChatService(receiverTransport);
-        using var sourceImage = new Image<Rgba32>(1200, 800);
-        var random = new Random(123);
-        sourceImage.ProcessPixelRows(rows =>
-        {
-            for (var y = 0; y < rows.Height; y++)
-            {
-                var row = rows.GetRowSpan(y);
-                for (var x = 0; x < row.Length; x++) row[x] = new Rgba32((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256));
-            }
-        });
-        await using var sourceStream = new MemoryStream();
-        await sourceImage.SaveAsPngAsync(sourceStream);
-        sourceStream.Position = 0;
+        await using var sourceStream = new MemoryStream(
+            await TestImages.EncodeAsync(BitmapEncoder.PngEncoderId, TestImages.Noise(1200, 800), 1200, 800));
         var image = await ChatImageOptimizer.OptimizeAsync(sourceStream, CancellationToken.None);
         var bytes = image.Bytes;
         var receivingProgress = new List<double>();
@@ -71,6 +66,7 @@ public sealed class RichChatServiceTests
         };
 
         var sent = await sender.SendImageAsync(image, "**Holiday** photo", CancellationToken.None);
+        await WaitUntilAsync(() => sender.Conversation.Messages.Single().TransferState == ChatTransferState.Delivered);
 
         var received = Assert.Single(receiver.Conversation.Messages);
         Assert.Equal(ChatContentKind.Image, received.ContentKind);
@@ -90,6 +86,7 @@ public sealed class RichChatServiceTests
         var receiver = new RichChatService(receiverTransport);
 
         await sender.SendImageAsync(new OptimizedChatImage(new byte[70_000], 1024, 768, ChatImageFormat.Jpeg), "", CancellationToken.None);
+        await WaitUntilAsync(() => sender.Conversation.Messages.Single().TransferState == ChatTransferState.Failed);
 
         var received = Assert.Single(receiver.Conversation.Messages);
         Assert.Equal(ChatTransferState.Failed, received.TransferState);
