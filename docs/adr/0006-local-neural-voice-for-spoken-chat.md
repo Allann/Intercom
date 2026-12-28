@@ -13,7 +13,7 @@ The Windows voice remains the fallback. Intercom uses it when Kokoro fails, when
 
 ## Consequences
 
-- The installer grows from about 11 MB to about 250 MB.
+- The voice adds about 240 MB to the installer.
 - The app uses several hundred megabytes more memory while the model is loaded. Intercom loads the model for the first message and unloads it after two minutes without speech.
 - The model is too large for Git. The first build downloads it and checks its SHA-256 hash.
 - KokoroSharp has a small community. The `ISpeechEngine` interface keeps it out of the rest of the app, so that another engine can replace it.
