@@ -2,3 +2,4 @@ artifacts/
 .codex-build/
 **/bin/
 **/obj/
+.vs/
