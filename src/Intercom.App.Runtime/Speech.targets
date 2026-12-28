@@ -1,0 +1,40 @@
+<Project>
+  <!--
+    Adds the Kokoro model and its English voices to the output and the MSIX.
+    The model is too large for Git (GitHub permits 100 MB for each file), so
+    the first build downloads it and does a check of its SHA-256 hash.
+  -->
+  <PropertyGroup>
+    <KokoroModelName>kokoro-fp16.onnx</KokoroModelName>
+    <KokoroModelUrl>https://github.com/Lyrcaxis/KokoroSharpBinaries/releases/download/v2.0.0/$(KokoroModelName)</KokoroModelUrl>
+    <KokoroModelSha256>027a25b14aef7d3ae57fd09301ebefbec868e79d55213d07e4f3af442f5ba352</KokoroModelSha256>
+    <KokoroModelDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', 'artifacts', 'models'))</KokoroModelDirectory>
+    <KokoroModelPath>$(KokoroModelDirectory)$(KokoroModelName)</KokoroModelPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="KokoroSharp" GeneratePathProperty="true" ExcludeAssets="build;buildTransitive" />
+    <PackageReference Include="Silk.NET.OpenAL.Soft.Native" ExcludeAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="$(KokoroModelPath)" Link="Speech\$(KokoroModelName)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(PkgKokoroSharp)\content\voices\af_*.npy;$(PkgKokoroSharp)\content\voices\am_*.npy;$(PkgKokoroSharp)\content\voices\bf_*.npy;$(PkgKokoroSharp)\content\voices\bm_*.npy"
+             Link="Speech\voices\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="'$(PkgKokoroSharp)' != ''" />
+    <Content Include="$(PkgKokoroSharp)\content\voices\LICENSE" Link="Speech\LICENSE" CopyToOutputDirectory="PreserveNewest" Condition="'$(PkgKokoroSharp)' != ''" />
+  </ItemGroup>
+
+  <!-- The ONNX Runtime package also has 22 MB of link libraries for C++. -->
+  <Target Name="RemoveNativeLinkLibraries" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="'%(Extension)' == '.lib'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="DownloadKokoroModel" BeforeTargets="PrepareForBuild;AssignTargetPaths" Condition="!Exists('$(KokoroModelPath)')">
+    <Message Importance="high" Text="Downloading the Kokoro speech model (164 MB) one time to $(KokoroModelDirectory)" />
+    <DownloadFile SourceUrl="$(KokoroModelUrl)" DestinationFolder="$(KokoroModelDirectory)" DestinationFileName="$(KokoroModelName).download" Retries="2" />
+    <VerifyFileHash File="$(KokoroModelPath).download" Hash="$(KokoroModelSha256)" Algorithm="SHA256" />
+    <Move SourceFiles="$(KokoroModelPath).download" DestinationFiles="$(KokoroModelPath)" />
+  </Target>
+</Project>

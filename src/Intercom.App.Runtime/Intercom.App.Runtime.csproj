@@ -5,6 +5,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Its build step copies all the voices, also the ones that we do not use. See Speech.targets. -->
+    <PackageReference Include="KokoroSharp" ExcludeAssets="build;buildTransitive" PrivateAssets="build;buildTransitive" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
+    <!-- KokoroSharp uses OpenAL only on other systems than Windows. -->
+    <PackageReference Include="Silk.NET.OpenAL.Soft.Native" ExcludeAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Intercom.Core\Intercom.Core.csproj" />
   </ItemGroup>
 </Project>

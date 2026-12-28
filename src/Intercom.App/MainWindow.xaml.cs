@@ -17,6 +17,7 @@ using Windows.UI.Core;
 using WinRT.Interop;
 using Intercom.AttentionCards;
 using Intercom.Audio;
+using Intercom.App.Speech;
 using Intercom.Chat;
 using Intercom.Contacts;
 using Intercom.Diagnostics;
@@ -24,6 +25,7 @@ using Intercom.Discovery;
 using Intercom.Identity;
 using Intercom.Lifecycle;
 using Intercom.Presence;
+using Intercom.Speech;
 using Intercom.Pairing;
 using Intercom.Routing;
 using Intercom.GroupVoice;
@@ -82,7 +84,7 @@ public sealed partial class MainWindow : Window, IResidentWindow
     Action<AppVersion>? _onUpdateNoticeDismissed;
 
     ChatTtsSettingsStore? _chatTtsSettings;
-    ChatSpeechService? _chatSpeechService;
+    SpeechService? _speech;
     readonly Dictionary<Guid, RichChatService> _chatServices = [];
     readonly Dictionary<Guid, IAttentionCardTransport> _attentionCardTransports = [];
     readonly Dictionary<Guid, AttentionCardFanoutRouter> _attentionCardRouters = [];
@@ -183,7 +185,7 @@ public sealed partial class MainWindow : Window, IResidentWindow
 
     async void OnSettingsClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new SettingsDialog(CanTestSelectedSpeaker() ? TestSelectedSpeaker : null)
+        var dialog = new SettingsDialog(CanTestSelectedSpeaker() ? TestSelectedSpeaker : null, _speech, _chatTtsSettings)
         {
             XamlRoot = Content.XamlRoot,
         };
@@ -1006,8 +1008,11 @@ public sealed partial class MainWindow : Window, IResidentWindow
     public void AttachChat(ChatTtsSettingsStore chatTtsSettings)
     {
         _chatTtsSettings = chatTtsSettings;
-        _chatSpeechService = new ChatSpeechService();
-        _chatSpeechService.SelectVoice(chatTtsSettings.SelectedVoiceId);
+        var player = new MediaSpeechPlayer();
+        player.PlaybackFailed += error => DiagnosticLog.Current.Warning("chat.speech-playback-failed", error);
+        _speech = new SpeechService(
+            new KokoroSpeechEngine(Path.Combine(AppContext.BaseDirectory, "Speech")), new WindowsSpeechEngine(), player);
+        _speech.EngineFailed += error => DiagnosticLog.Current.Warning("chat.speech-failed", error);
         RenderChatSpokenToggle();
     }
 
@@ -1310,15 +1315,14 @@ public sealed partial class MainWindow : Window, IResidentWindow
             if (DndPolicy.IsSuppressed(dndEnabled, InteractionKind.AttentionChime)) return;
 
             ShowChatChime();
-            if (_chatTtsSettings?.IsEnabled(peerId) == true)
-            {
-                var semanticText = ChatMarkdown.Parse(message.Text).SpeechText;
-                var speech = message.ContentKind == ChatContentKind.Image
-                    ? string.IsNullOrWhiteSpace(semanticText) ? "Sent an image" : $"Sent an image. {semanticText}"
-                    : semanticText;
-                _ = _chatSpeechService?.SpeakAsync(speech);
-            }
+            SpeakIncomingChatMessage(peerId, message);
         });
+    }
+
+    void SpeakIncomingChatMessage(Guid peerId, ChatMessage message)
+    {
+        if (_chatTtsSettings?.IsEnabled(peerId) != true) return;
+        _ = _speech?.SpeakAsync(ChatSpeechText.For(message), _chatTtsSettings.SelectedVoiceId);
     }
 
     void ShowChatChime(string text = "🔔 New message")
@@ -1564,6 +1568,13 @@ public sealed partial class MainWindow : Window, IResidentWindow
     {
         if (_suppressSpokenChatToggleHandler || _chatTtsSettings is null) return;
         if (_selectedChatPeerId is Guid peerId) _chatTtsSettings.SetEnabled(peerId, SpokenChatCheckBox.IsChecked == true);
+    }
+
+    void OnSpokenChatUnchecked(object sender, RoutedEventArgs e)
+    {
+        if (_suppressSpokenChatToggleHandler) return;
+        _speech?.Stop();
+        OnSpokenChatToggled(sender, e);
     }
 
     void RenderChatSpokenToggle()

@@ -13,6 +13,12 @@
             <SymbolIcon Symbol="Volume"/>
             <ToolTipService.ToolTip><ToolTip Content="Test selected speaker"/></ToolTipService.ToolTip>
         </Button>
+        <TextBlock Text="SPOKEN CHAT" FontSize="12" FontWeight="Bold" Foreground="#FFB6502F" Margin="0,8,0,0"/>
+        <ComboBox x:Name="SpeechVoiceCombo" Header="Voice that reads messages aloud" DisplayMemberPath="Name" HorizontalAlignment="Stretch" SelectionChanged="OnSpeechVoiceChanged"/>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="PreviewSpeechButton" Content="Preview" Click="OnPreviewSpeechClick"/>
+            <Button x:Name="StopSpeechButton" Content="Stop" Click="OnStopSpeechClick"/>
+        </StackPanel>
         <TextBlock Text="AUDIO LIFECYCLE TEST" FontSize="12" FontWeight="Bold" Foreground="#FFB6502F" Margin="0,8,0,0"/>
         <TextBlock Text="Starts and stops a real AudioGraph and loopback UDP session 100 times, then reports managed/private memory, handle types, threads, device changes, and port cleanup. This can take a few minutes." TextWrapping="Wrap" Opacity="0.75"/>
         <Button x:Name="AudioLifecycleTestButton" Content="Run 100-cycle audio test" HorizontalAlignment="Stretch" Click="OnAudioLifecycleTestClick"/>

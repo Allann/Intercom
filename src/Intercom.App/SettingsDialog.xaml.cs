@@ -1,23 +1,31 @@
 using Microsoft.UI.Xaml.Controls;
 using Intercom.Audio;
 using Intercom.App.Audio;
+using Intercom.Chat;
 using Intercom.Diagnostics;
+using Intercom.Speech;
 namespace Intercom.App;
 
 public sealed partial class SettingsDialog : ContentDialog
 {
     bool _loading;
     readonly Action? _testSpeaker;
+    readonly SpeechService? _speech;
+    readonly ChatTtsSettingsStore? _speechSettings;
 
-    public SettingsDialog(Action? testSpeaker = null)
+    public SettingsDialog(Action? testSpeaker = null, SpeechService? speech = null, ChatTtsSettingsStore? speechSettings = null)
     {
         InitializeComponent();
         _testSpeaker = testSpeaker;
+        _speech = speech;
+        _speechSettings = speechSettings;
         TestSpeakerButton.IsEnabled = testSpeaker is not null;
         _loading = true;
         var configured = AudioMeasurementSettings.Load().ToConfigValue();
         AudioMeasurementProfileCombo.SelectedItem = AudioMeasurementProfileCombo.Items
             .OfType<ComboBoxItem>().First(item => (string)item.Tag == configured);
+        SpeechVoiceCombo.ItemsSource = SpeechVoice.All;
+        SpeechVoiceCombo.SelectedItem = SpeechVoice.FindOrDefault(speechSettings?.SelectedVoiceId);
         _loading = false;
     }
 
@@ -28,6 +36,17 @@ public sealed partial class SettingsDialog : ContentDialog
         await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:sound-defaultoutputproperties"));
 
     void OnTestSpeakerClick(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) => _testSpeaker?.Invoke();
+
+    void OnSpeechVoiceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || SpeechVoiceCombo.SelectedItem is not SpeechVoice voice) return;
+        _speechSettings?.SetSelectedVoiceId(voice.Id);
+    }
+
+    void OnPreviewSpeechClick(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) =>
+        _ = _speech?.SpeakAsync("Hi, dinner is ready. This is how I read your messages.", _speechSettings?.SelectedVoiceId);
+
+    void OnStopSpeechClick(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) => _speech?.Stop();
 
     async void OnAudioLifecycleTestClick(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {

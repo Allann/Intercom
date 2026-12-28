@@ -68,7 +68,7 @@ An ephemeral signal that someone is actively composing a chat message. It expire
 
 ## Spoken chat
 
-Chat content rendered aloud on the receiving device using an installed Windows speech-synthesis voice. Spoken chat is optional per receiving peer and does not send synthesized audio across the network. Formatting syntax is omitted from speech; links are identified by their visible label or hostname, and a shared image is announced with its caption when present.
+Chat content rendered aloud on the receiving device using a voice that runs on that device: a neural voice included with Intercom, or an installed Windows voice as the fallback. Spoken chat is optional per receiving peer and does not send synthesized audio across the network. Formatting syntax is omitted from speech; links are identified by their visible label or hostname, and a shared image is announced with its caption when present.
 
 ## Push-to-talk
 
