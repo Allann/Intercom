@@ -68,6 +68,12 @@ public sealed partial class MainWindow : Window, IResidentWindow
     readonly DispatcherQueueTimer _chatChimeHideTimer;
     readonly GlobalPushToTalkHotkey _pushToTalkHotkey;
 
+    // WinUI throws if a second ContentDialog opens while one is open. A
+    // pairing request from another PC can arrive at any time, so every dialog
+    // must go through ShowDialogAsync.
+    readonly SemaphoreSlim _dialogGate = new(1, 1);
+    readonly Dictionary<Guid, CancellationTokenSource> _pairingDialogs = [];
+
     IdentityStore? _identityStore;
     DndSettingsStore? _dndSettings;
 
@@ -177,7 +183,14 @@ public sealed partial class MainWindow : Window, IResidentWindow
         {
             XamlRoot = Content.XamlRoot,
         };
-        await dialog.ShowAsync();
+        await ShowDialogAsync(dialog);
+    }
+
+    async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog, CancellationToken cancellationToken = default)
+    {
+        await _dialogGate.WaitAsync(cancellationToken);
+        try { return await dialog.ShowAsync().AsTask(cancellationToken); }
+        finally { _dialogGate.Release(); }
     }
 
     void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
@@ -392,7 +405,7 @@ public sealed partial class MainWindow : Window, IResidentWindow
             CloseButtonText = "Cancel",
             XamlRoot = Content.XamlRoot,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
         try
         {
             var approvedPeer = (existingPeer.SelectedItem as ComboBoxItem)?.Tag as ApprovedPeer;
@@ -696,6 +709,17 @@ public sealed partial class MainWindow : Window, IResidentWindow
         Func<string, Task> confirm,
         Func<Task> reject)
     {
+        try { await AskToConfirmPairingCodeAsync(peerId, code, confirm, reject); }
+        catch (Exception ex)
+        {
+            // This is async void: an exception that escapes ends the process.
+            DiagnosticLog.Current.Error("ui.pairing-code-failed", $"peer={peerId}", ex);
+            ShowPairingFailed(ex.Message);
+        }
+    }
+
+    async Task AskToConfirmPairingCodeAsync(Guid peerId, string code, Func<string, Task> confirm, Func<Task> reject)
+    {
         var name = new TextBox { Header = "Name this family member or device", PlaceholderText = "e.g. Kitchen PC" };
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(new TextBlock
@@ -722,12 +746,34 @@ public sealed partial class MainWindow : Window, IResidentWindow
             XamlRoot = Content.XamlRoot,
         };
 
-        DiagnosticLog.Current.Info("ui.pairing-code-shown", $"peer={peerId}");
-        var result = await dialog.ShowAsync();
-        if (result == ContentDialogResult.Primary)
-            await confirm(name.Text);
-        else
-            await reject();
+        ClosePairingCode(peerId);
+        using var ended = new CancellationTokenSource();
+        _pairingDialogs[peerId] = ended;
+        try
+        {
+            DiagnosticLog.Current.Info("ui.pairing-code-shown", $"peer={peerId}");
+            var result = await ShowDialogAsync(dialog, ended.Token);
+            if (result == ContentDialogResult.Primary)
+                await confirm(name.Text);
+            else
+                await reject();
+        }
+        catch (OperationCanceledException) when (ended.IsCancellationRequested)
+        {
+            // The pairing request ended, so its code is no longer valid.
+        }
+        finally
+        {
+            // Removes this entry only, not that of a newer request.
+            ((ICollection<KeyValuePair<Guid, CancellationTokenSource>>)_pairingDialogs).Remove(new(peerId, ended));
+        }
+    }
+
+    /// <summary>Closes the code dialog of a pairing request that ended, also
+    /// if that dialog still waits behind another one.</summary>
+    public void ClosePairingCode(Guid peerId)
+    {
+        if (_pairingDialogs.Remove(peerId, out var ended)) ended.Cancel();
     }
 
     public async void ShowPairingApproved(string friendlyName)
@@ -739,7 +785,17 @@ public sealed partial class MainWindow : Window, IResidentWindow
             CloseButtonText = "Done",
             XamlRoot = Content.XamlRoot,
         };
-        await dialog.ShowAsync();
+        try { await ShowDialogAsync(dialog); }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Current.Error("ui.pairing-approved-failed", "Pairing is complete, but the message could not open.", ex);
+        }
+    }
+
+    public void ShowTrustReset(string message)
+    {
+        TrustResetNotice.Message = message;
+        TrustResetNotice.IsOpen = true;
     }
 
     public void ShowPairingFailed(string message)
@@ -798,7 +854,7 @@ public sealed partial class MainWindow : Window, IResidentWindow
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = Content.XamlRoot,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
 
         if (_audioNegotiators.Remove(peerId, out var negotiator)) await negotiator.DisposeAsync();
         _audioSessions.Remove(peerId);
@@ -1356,7 +1412,7 @@ public sealed partial class MainWindow : Window, IResidentWindow
     {
         DiagnosticLog.Current.Error("chat.image-prepare-failed", "Image attachment preparation failed.", ex);
         ClearPendingChatImage();
-        ChatChimeNotice.Text = "Image could not be prepared";
+        ChatChimeNotice.Text = ex is ChatImageUnreadableException ? ex.Message : "Image could not be prepared";
         ShowChatChime();
     }
 
@@ -1566,7 +1622,7 @@ public sealed partial class MainWindow : Window, IResidentWindow
                 XamlRoot = ChatPanel.XamlRoot, Title = "Open this website?", Content = link.Destination.AbsoluteUri,
                 PrimaryButtonText = "Open", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
             };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
         }
         await Windows.System.Launcher.LaunchUriAsync(link.Destination);
     }
@@ -1825,7 +1881,7 @@ public sealed partial class MainWindow : Window, IResidentWindow
         });
         content.Children.Add(new TextBlock
         {
-            Text = card.Direction == AttentionCardDirection.Sent ? DescribeAttentionCardState(card) : "from the demo peer",
+            Text = card.Direction == AttentionCardDirection.Sent ? DescribeAttentionCardState(card) : $"from {PeerName(_selectedAttentionPeerId)}",
             FontSize = 9,
             Opacity = 0.7,
             Foreground = Ink,

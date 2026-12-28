@@ -1,8 +1,4 @@
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
+using Windows.Graphics.Imaging;
 
 namespace Intercom.Chat;
 
@@ -16,80 +12,45 @@ public static class ChatImageOptimizer
     public const int MinimumEdge = 1024;
     public const int MaxTransferBytes = 10 * 1024 * 1024;
 
+    /// <exception cref="ChatImageUnreadableException">The image is damaged, or chat does not accept its format.</exception>
     public static async Task<OptimizedChatImage> OptimizeAsync(Stream source, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
-        using var image = await Image.LoadAsync<Rgba32>(source, cancellationToken).ConfigureAwait(false);
-        var sourceWasPng = image.Metadata.DecodedImageFormat?.Name.Equals("PNG", StringComparison.OrdinalIgnoreCase) == true;
-        while (image.Frames.Count > 1) image.Frames.RemoveFrame(1);
-        image.Mutate(context => context.AutoOrient());
-        StripMetadata(image);
+        using var buffer = new MemoryStream();
+        await source.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+        var decoder = await ChatImageCodec.OpenAsync(buffer.ToArray(), cancellationToken).ConfigureAwait(false);
+        var pixels = await ChatImageCodec.DecodeAsync(decoder, MaximumEdge, cancellationToken).ConfigureAwait(false);
 
-        var longest = Math.Max(image.Width, image.Height);
-        if (longest > MaximumEdge) ResizeLongestEdge(image, MaximumEdge);
-
-        var usePng = sourceWasPng || HasTransparencyOrLooksGraphical(image);
+        var format = decoder.DecoderInformation.CodecId == BitmapDecoder.PngDecoderId || HasTransparencyOrLooksGraphical(pixels)
+            ? ChatImageFormat.Png
+            : ChatImageFormat.Jpeg;
         while (true)
         {
-            var bytes = await EncodeAsync(image, usePng, cancellationToken).ConfigureAwait(false);
+            var bytes = await ChatImageCodec.EncodeAsync(pixels, format, cancellationToken).ConfigureAwait(false);
             if (bytes.Length <= MaxTransferBytes)
-                return new OptimizedChatImage(bytes, image.Width, image.Height, usePng ? ChatImageFormat.Png : ChatImageFormat.Jpeg);
+                return new OptimizedChatImage(bytes, pixels.Width, pixels.Height, format);
 
-            var currentLongest = Math.Max(image.Width, image.Height);
-            if (currentLongest <= MinimumEdge)
-                throw new ChatImageTooLargeException(MaxTransferBytes);
-            ResizeLongestEdge(image, Math.Max(MinimumEdge, (int)(currentLongest * 0.8)));
+            var longest = Math.Max(pixels.Width, pixels.Height);
+            if (longest <= MinimumEdge) throw new ChatImageTooLargeException(MaxTransferBytes);
+            pixels = await ChatImageCodec.DecodeAsync(decoder, Math.Max(MinimumEdge, (int)(longest * 0.8)), cancellationToken).ConfigureAwait(false);
         }
     }
 
-    static void StripMetadata(Image image)
+    static bool HasTransparencyOrLooksGraphical(ChatImagePixels pixels)
     {
-        image.Metadata.ExifProfile = null;
-        image.Metadata.IptcProfile = null;
-        image.Metadata.XmpProfile = null;
-    }
-
-    static void ResizeLongestEdge(Image image, int edge)
-    {
-        var scale = edge / (double)Math.Max(image.Width, image.Height);
-        image.Mutate(context => context.Resize(new ResizeOptions
+        var colors = new HashSet<int>();
+        var stepX = Math.Max(1, pixels.Width / 64);
+        var stepY = Math.Max(1, pixels.Height / 64);
+        for (var y = 0; y < pixels.Height; y += stepY)
         {
-            Size = new Size(Math.Max(1, (int)Math.Round(image.Width * scale)), Math.Max(1, (int)Math.Round(image.Height * scale))),
-            Mode = ResizeMode.Stretch,
-            Sampler = KnownResamplers.Lanczos3,
-        }));
-    }
-
-    static bool HasTransparencyOrLooksGraphical(Image<Rgba32> image)
-    {
-        var colors = new HashSet<uint>();
-        var transparent = false;
-        var stepX = Math.Max(1, image.Width / 64);
-        var stepY = Math.Max(1, image.Height / 64);
-        image.ProcessPixelRows(rows =>
-        {
-            for (var y = 0; y < rows.Height; y += stepY)
+            for (var x = 0; x < pixels.Width; x += stepX)
             {
-                var row = rows.GetRowSpan(y);
-                for (var x = 0; x < row.Length; x += stepX)
-                {
-                    var pixel = row[x];
-                    if (pixel.A < byte.MaxValue) transparent = true;
-                    if (colors.Count <= 256) colors.Add(((uint)pixel.R << 24) | ((uint)pixel.G << 16) | ((uint)pixel.B << 8) | pixel.A);
-                }
+                var pixel = pixels.Bgra.AsSpan((y * pixels.Width + x) * 4, 4);
+                if (pixel[3] < byte.MaxValue) return true;
+                colors.Add(BitConverter.ToInt32(pixel));
             }
-        });
-        return transparent || colors.Count <= 256;
-    }
-
-    static async Task<byte[]> EncodeAsync(Image image, bool png, CancellationToken cancellationToken)
-    {
-        await using var output = new MemoryStream();
-        if (png)
-            await image.SaveAsync(output, new PngEncoder { CompressionLevel = PngCompressionLevel.BestCompression }, cancellationToken).ConfigureAwait(false);
-        else
-            await image.SaveAsync(output, new JpegEncoder { Quality = 80 }, cancellationToken).ConfigureAwait(false);
-        return output.ToArray();
+        }
+        return colors.Count <= 256;
     }
 }
 

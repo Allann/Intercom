@@ -1,6 +1,5 @@
 using Intercom.ControlChannel;
 using System.Security.Cryptography;
-using SixLabors.ImageSharp;
 
 namespace Intercom.Chat;
 
@@ -226,7 +225,7 @@ public sealed class RichChatService
         var bytes = incoming.Buffer.ToArray();
         incoming.Buffer.Dispose();
         if (bytes.Length != incoming.Start.TotalBytes || !CryptographicOperations.FixedTimeEquals(SHA256.HashData(bytes), incoming.Start.Sha256)
-            || !MatchesDeclaredImage(bytes, incoming.Start))
+            || !await ChatImageCodec.MatchesAsync(bytes, incoming.Start.Format, incoming.Start.Width, incoming.Start.Height).ConfigureAwait(false))
         {
             Conversation.UpdateImage(transferId, null, ChatTransferState.Failed, 0, ChatDeliveryState.Undelivered);
             await _transport.SendAsync(ChatImageFrameCodec.Signal(ControlMessageType.ChatImageFailed, transferId), CancellationToken.None).ConfigureAwait(false);
@@ -237,22 +236,6 @@ public sealed class RichChatService
         var received = Conversation.Messages.First(item => item.MessageId == transferId);
         MessageReceived?.Invoke(received);
         await _transport.SendAsync(ChatImageFrameCodec.Signal(ControlMessageType.ChatImageReceived, transferId), CancellationToken.None).ConfigureAwait(false);
-    }
-
-    static bool MatchesDeclaredImage(byte[] bytes, ChatImageStart start)
-    {
-        try
-        {
-            var info = Image.Identify(bytes);
-            var format = Image.DetectFormat(bytes).Name;
-            return info.Width == start.Width && info.Height == start.Height
-                && (start.Format == ChatImageFormat.Jpeg ? format.Equals("JPEG", StringComparison.OrdinalIgnoreCase)
-                    : format.Equals("PNG", StringComparison.OrdinalIgnoreCase));
-        }
-        catch (Exception ex) when (ex is UnknownImageFormatException or InvalidImageContentException or NotSupportedException)
-        {
-            return false;
-        }
     }
 
     void ReceiveImageAccepted(ControlFrame frame)

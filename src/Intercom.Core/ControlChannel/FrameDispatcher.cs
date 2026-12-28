@@ -85,5 +85,5 @@ public sealed class FrameDispatcher
     }
 
     static bool IsPairingPermitted(ControlMessageType type) => type is ControlMessageType.Hello
-        or ControlMessageType.PairingNonce or ControlMessageType.PairingConfirm or ControlMessageType.PairingReject;
+        or ControlMessageType.PairingCommitment or ControlMessageType.PairingNonce or ControlMessageType.PairingConfirm or ControlMessageType.PairingReject;
 }

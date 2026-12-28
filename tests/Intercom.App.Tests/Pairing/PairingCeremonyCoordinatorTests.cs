@@ -1,3 +1,4 @@
+using Intercom.ControlChannel;
 using Intercom.Identity;
 using Intercom.Pairing;
 using Xunit;
@@ -62,13 +63,137 @@ public class PairingCeremonyCoordinatorTests : IDisposable
     }
 
     [Fact]
-    public async Task StartAsync_SendsNonceFrame()
+    public async Task StartAsync_SendsOnlyTheCommitment_UntilTheRemoteSideIsCommitted()
     {
-        var (coordinatorA, _, _, _, transportA, _) = MakeCeremonyPair();
+        var (coordinatorA, _, coordinatorB, _, transportA, _) = MakeCeremonyPair();
 
         await coordinatorA.StartAsync(CancellationToken.None);
+        Assert.Equal([ControlMessageType.PairingCommitment], transportA.Sent.Select(f => f.Type));
 
-        Assert.Contains(transportA.Sent, f => f.Type == Intercom.ControlChannel.ControlMessageType.PairingNonce);
+        await coordinatorB.StartAsync(CancellationToken.None);
+        Assert.Equal([ControlMessageType.PairingCommitment, ControlMessageType.PairingNonce], transportA.Sent.Select(f => f.Type));
+    }
+
+    [Fact]
+    public async Task NonceWithoutCommitment_StopsPairing_AndNeverRevealsTheLocalNonce()
+    {
+        var (attack, coordinator, store) = MakeAttack();
+        await coordinator.StartAsync(CancellationToken.None);
+
+        attack.Deliver(attack.Reveal(PairingNonce.Generate()).ToFrame(Guid.NewGuid()));
+
+        attack.AssertStopped(coordinator, store);
+        Assert.DoesNotContain(attack.Transport.Sent, f => f.Type == ControlMessageType.PairingNonce);
+    }
+
+    [Fact]
+    public async Task NonceChosenAfterSeeingTheLocalNonce_IsRejected()
+    {
+        // This is the man-in-the-middle attack that the commitment prevents.
+        var (attack, coordinator, store) = MakeAttack();
+        await coordinator.StartAsync(CancellationToken.None);
+        attack.Deliver(attack.Commit(PairingNonce.Generate()).ToFrame(Guid.NewGuid()));
+        Assert.Contains(attack.Transport.Sent, f => f.Type == ControlMessageType.PairingNonce);
+
+        attack.Deliver(attack.Reveal(PairingNonce.Generate()).ToFrame(Guid.NewGuid()));
+
+        attack.AssertStopped(coordinator, store);
+    }
+
+    [Fact]
+    public async Task ReplayOfTheLocalCommitment_IsRejected()
+    {
+        var (attack, coordinator, store) = MakeAttack();
+        await coordinator.StartAsync(CancellationToken.None);
+        var copied = PairingFrameCodec.DecodeCommitment(attack.Transport.Sent[0]) with { PeerId = attack.PeerId };
+        attack.Deliver(copied.ToFrame(Guid.NewGuid()));
+        var localReveal = PairingFrameCodec.DecodeNonce(attack.Transport.Sent.Single(f => f.Type == ControlMessageType.PairingNonce));
+
+        attack.Deliver(attack.Reveal(localReveal.Nonce).ToFrame(Guid.NewGuid()));
+
+        attack.AssertStopped(coordinator, store);
+    }
+
+    [Fact]
+    public async Task SecondCommitment_IsRejected()
+    {
+        var (attack, coordinator, store) = MakeAttack();
+        await coordinator.StartAsync(CancellationToken.None);
+        attack.Deliver(attack.Commit(PairingNonce.Generate()).ToFrame(Guid.NewGuid()));
+
+        attack.Deliver(attack.Commit(PairingNonce.Generate()).ToFrame(Guid.NewGuid()));
+
+        attack.AssertStopped(coordinator, store);
+    }
+
+    [Fact]
+    public async Task CommitmentWithAnUnexpectedPeerIdOrVersion_IsRejected()
+    {
+        foreach (var change in new Func<PairingCommitmentMessage, PairingCommitmentMessage>[]
+        {
+            message => message with { PeerId = Guid.NewGuid() },
+            message => message with { ProtocolVersion = Hello.CurrentProtocolVersion + 1 },
+        })
+        {
+            var (attack, coordinator, store) = MakeAttack();
+            await coordinator.StartAsync(CancellationToken.None);
+
+            attack.Deliver(change(attack.Commit(PairingNonce.Generate())).ToFrame(Guid.NewGuid()));
+
+            attack.AssertStopped(coordinator, store);
+        }
+    }
+
+    [Fact]
+    public async Task ConfirmBeforeACodeExists_DoesNothing()
+    {
+        var (coordinatorA, _, _, _, transportA, _) = MakeCeremonyPair();
+        await coordinatorA.StartAsync(CancellationToken.None);
+
+        await coordinatorA.ConfirmLocalAsync("Peer B", CancellationToken.None);
+
+        Assert.Equal(PairingCeremonyPhase.AwaitingConfirmation, coordinatorA.Phase);
+        Assert.DoesNotContain(transportA.Sent, f => f.Type == ControlMessageType.PairingConfirm);
+    }
+
+    (Attack Attack, PairingCeremonyCoordinator Coordinator, IdentityStore Store) MakeAttack()
+    {
+        var store = new IdentityStore(_dirA);
+        store.LoadOrCreate();
+        var attack = new Attack(Pin(2), Guid.NewGuid());
+        var coordinator = new PairingCeremonyCoordinator(
+            attack.Transport, store, Pin(1), Guid.NewGuid(), attack.Spki, attack.PeerId, [9, 9, 9], Epoch);
+        coordinator.CodeReady += _ => attack.CodeShown = true;
+        return (attack, coordinator, store);
+    }
+
+    /// <summary>A remote side that the test drives one frame at a time.</summary>
+    sealed class Attack(SpkiPin spki, Guid peerId)
+    {
+        public SpkiPin Spki => spki;
+        public Guid PeerId => peerId;
+        public FakePairingTransport Transport { get; } = new();
+        public bool CodeShown { get; set; }
+
+        public PairingNonceMessage Reveal(PairingNonce nonce) => new()
+        {
+            Nonce = nonce,
+            PeerId = peerId,
+            ProtocolVersion = Hello.CurrentProtocolVersion,
+            Intent = PairingIntent.Pair,
+        };
+        public PairingCommitmentMessage Commit(PairingNonce nonce) =>
+            PairingCeremonyCoordinator.CreateCommitment(spki, peerId, nonce);
+        public void Deliver(ControlFrame frame) => Transport.Deliver(frame);
+
+        public void AssertStopped(PairingCeremonyCoordinator coordinator, IdentityStore store)
+        {
+            Assert.False(CodeShown);
+            Assert.Equal(PairingCeremonyPhase.Rejected, coordinator.Phase);
+            Assert.NotNull(coordinator.FailureReason);
+            Assert.Contains(Transport.Sent, f => f.Type == ControlMessageType.PairingReject);
+            Assert.Empty(store.ApprovedPeers);
+        }
     }
 
     [Fact]

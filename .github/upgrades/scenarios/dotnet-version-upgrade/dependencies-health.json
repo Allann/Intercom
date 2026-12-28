@@ -1,0 +1,2148 @@
+{
+  "packageGovernance": {
+    "totalDistinctPackages": 37,
+    "totalVersionDriftInstances": 12,
+    "targetFramework": "net11.0",
+    "packages": [
+      {
+        "name": "Microsoft.CodeCoverage",
+        "totalProjectCount": 2,
+        "distinctVersionCount": 2,
+        "recommendedVersion": "17.14.1",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "17.14.1",
+            "projects": [
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          },
+          {
+            "version": "17.12.0",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": false
+          }
+        ]
+      },
+      {
+        "name": "Microsoft.NET.Test.Sdk",
+        "totalProjectCount": 2,
+        "distinctVersionCount": 2,
+        "recommendedVersion": "17.14.1",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "17.14.1",
+            "projects": [
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          },
+          {
+            "version": "17.12.0",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": false
+          }
+        ]
+      },
+      {
+        "name": "Microsoft.TestPlatform.ObjectModel",
+        "totalProjectCount": 2,
+        "distinctVersionCount": 2,
+        "recommendedVersion": "17.14.1",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "17.14.1",
+            "projects": [
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          },
+          {
+            "version": "17.12.0",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": false
+          }
+        ]
+      },
+      {
+        "name": "Microsoft.TestPlatform.TestHost",
+        "totalProjectCount": 2,
+        "distinctVersionCount": 2,
+        "recommendedVersion": "17.14.1",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "17.14.1",
+            "projects": [
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          },
+          {
+            "version": "17.12.0",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": false
+          }
+        ]
+      },
+      {
+        "name": "Newtonsoft.Json",
+        "totalProjectCount": 2,
+        "distinctVersionCount": 2,
+        "recommendedVersion": "13.0.3",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "13.0.3",
+            "projects": [
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          },
+          {
+            "version": "13.0.1",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": false
+          }
+        ]
+      },
+      {
+        "name": "xunit",
+        "totalProjectCount": 2,
+        "distinctVersionCount": 2,
+        "recommendedVersion": "2.9.3",
+        "isCompatible": false,
+        "description": "NuGet package is deprecated",
+        "versions": [
+          {
+            "version": "2.9.3",
+            "projects": [
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          },
+          {
+            "version": "2.9.2",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": false
+          }
+        ]
+      },
+      {
+        "name": "xunit.analyzers",
+        "totalProjectCount": 2,
+        "distinctVersionCount": 2,
+        "recommendedVersion": "1.18.0",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "1.18.0",
+            "projects": [
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          },
+          {
+            "version": "1.16.0",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": false
+          }
+        ]
+      },
+      {
+        "name": "xunit.assert",
+        "totalProjectCount": 2,
+        "distinctVersionCount": 2,
+        "recommendedVersion": "2.9.3",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "2.9.3",
+            "projects": [
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          },
+          {
+            "version": "2.9.2",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": false
+          }
+        ]
+      },
+      {
+        "name": "xunit.core",
+        "totalProjectCount": 2,
+        "distinctVersionCount": 2,
+        "recommendedVersion": "2.9.3",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "2.9.3",
+            "projects": [
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          },
+          {
+            "version": "2.9.2",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": false
+          }
+        ]
+      },
+      {
+        "name": "xunit.extensibility.core",
+        "totalProjectCount": 2,
+        "distinctVersionCount": 2,
+        "recommendedVersion": "2.9.3",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "2.9.3",
+            "projects": [
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          },
+          {
+            "version": "2.9.2",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": false
+          }
+        ]
+      },
+      {
+        "name": "xunit.extensibility.execution",
+        "totalProjectCount": 2,
+        "distinctVersionCount": 2,
+        "recommendedVersion": "2.9.3",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "2.9.3",
+            "projects": [
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          },
+          {
+            "version": "2.9.2",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": false
+          }
+        ]
+      },
+      {
+        "name": "xunit.runner.visualstudio",
+        "totalProjectCount": 2,
+        "distinctVersionCount": 2,
+        "recommendedVersion": "3.1.4",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "3.1.4",
+            "projects": [
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          },
+          {
+            "version": "2.8.2",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": false
+          }
+        ]
+      },
+      {
+        "name": "Concentus",
+        "totalProjectCount": 7,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "2.2.2",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "2.2.2",
+            "projects": [
+              "Intercom.App",
+              "Intercom.App.Runtime",
+              "Intercom.App.Tests",
+              "Intercom.ArchitectureTests",
+              "Intercom.AudioMeasurement",
+              "Intercom.Core",
+              "Intercom.Discovery.Integration"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "coverlet.collector",
+        "totalProjectCount": 2,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "6.0.4",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "6.0.4",
+            "projects": [
+              "Intercom.App.Tests",
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "CsCheck",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "4.8.0",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "4.8.0",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "Cucumber.CucumberExpressions",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "17.1.0",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "17.1.0",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "Cucumber.HtmlFormatter",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "22.2.0",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "22.2.0",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "Cucumber.Messages",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "30.1.0",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "30.1.0",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "FullEmojiList",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "17.0.0",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "17.0.0",
+            "projects": [
+              "Intercom.App"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "Gherkin",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "35.0.0",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "35.0.0",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "Microsoft.Bcl.AsyncInterfaces",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "9.0.6",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "9.0.6",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "Microsoft.Extensions.DependencyModel",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "8.0.2",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "8.0.2",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "Microsoft.Web.WebView2",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "1.0.2651.64",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "1.0.2651.64",
+            "projects": [
+              "Intercom.App"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "Microsoft.Windows.SDK.BuildTools",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "10.0.26100.1742",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "10.0.26100.1742",
+            "projects": [
+              "Intercom.App"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "Microsoft.WindowsAppSDK",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "2.7.2",
+        "isCompatible": false,
+        "description": "NuGet package is incompatible",
+        "versions": [
+          {
+            "version": "1.6.250108002",
+            "projects": [
+              "Intercom.App"
+            ],
+            "isRecommended": false
+          }
+        ],
+        "upgrade": {
+          "newVersion": "2.7.2"
+        }
+      },
+      {
+        "name": "Mono.Cecil",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "0.11.3",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "0.11.3",
+            "projects": [
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "NetArchTest.Rules",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "1.3.2",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "1.3.2",
+            "projects": [
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "Reqnroll",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "3.3.4",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "3.3.4",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "Reqnroll.Tools.MsBuild.Generation",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "3.3.4",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "3.3.4",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "Reqnroll.xUnit",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "3.3.4",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "3.3.4",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "Serilog",
+        "totalProjectCount": 7,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "4.4.0",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "4.4.0",
+            "projects": [
+              "Intercom.App",
+              "Intercom.App.Runtime",
+              "Intercom.App.Tests",
+              "Intercom.ArchitectureTests",
+              "Intercom.AudioMeasurement",
+              "Intercom.Core",
+              "Intercom.Discovery.Integration"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "Serilog.Sinks.File",
+        "totalProjectCount": 7,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "7.0.0",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "7.0.0",
+            "projects": [
+              "Intercom.App",
+              "Intercom.App.Runtime",
+              "Intercom.App.Tests",
+              "Intercom.ArchitectureTests",
+              "Intercom.AudioMeasurement",
+              "Intercom.Core",
+              "Intercom.Discovery.Integration"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "SixLabors.ImageSharp",
+        "totalProjectCount": 7,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "3.2.0",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "3.2.0",
+            "projects": [
+              "Intercom.App",
+              "Intercom.App.Runtime",
+              "Intercom.App.Tests",
+              "Intercom.ArchitectureTests",
+              "Intercom.AudioMeasurement",
+              "Intercom.Core",
+              "Intercom.Discovery.Integration"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "System.Security.Cryptography.ProtectedData",
+        "totalProjectCount": 7,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "11.0.1",
+        "isCompatible": true,
+        "description": "NuGet package upgrade is recommended",
+        "versions": [
+          {
+            "version": "9.0.0",
+            "projects": [
+              "Intercom.App",
+              "Intercom.App.Runtime",
+              "Intercom.App.Tests",
+              "Intercom.ArchitectureTests",
+              "Intercom.AudioMeasurement",
+              "Intercom.Core",
+              "Intercom.Discovery.Integration"
+            ],
+            "isRecommended": false
+          }
+        ],
+        "upgrade": {
+          "newVersion": "11.0.1"
+        }
+      },
+      {
+        "name": "Validation",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "2.4.18",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "2.4.18",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "xunit.abstractions",
+        "totalProjectCount": 2,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "2.0.3",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "2.0.3",
+            "projects": [
+              "Intercom.App.Tests",
+              "Intercom.ArchitectureTests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      },
+      {
+        "name": "Xunit.SkippableFact",
+        "totalProjectCount": 1,
+        "distinctVersionCount": 1,
+        "recommendedVersion": "1.4.13",
+        "isCompatible": true,
+        "description": "",
+        "versions": [
+          {
+            "version": "1.4.13",
+            "projects": [
+              "Intercom.App.Tests"
+            ],
+            "isRecommended": true
+          }
+        ]
+      }
+    ]
+  },
+  "projects": [
+    {
+      "name": "Intercom.App",
+      "path": "src\\Intercom.App\\Intercom.App.csproj",
+      "isSdk": true,
+      "currentFrameworks": [
+        "net10.0-windows10.0.19041.0"
+      ],
+      "targetFramework": "net11.0",
+      "dependencies": {
+        "packages": [
+          {
+            "name": "Concentus",
+            "version": "2.2.2",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Concentus"
+            ]
+          },
+          {
+            "name": "FullEmojiList",
+            "version": "17.0.0",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "src\\Intercom.App\\Intercom.App.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "Microsoft.Web.WebView2",
+            "version": "1.0.2651.64",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Microsoft.WindowsAppSDK \u003E Microsoft.Web.WebView2"
+            ]
+          },
+          {
+            "name": "Microsoft.Windows.SDK.BuildTools",
+            "version": "10.0.26100.1742",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "src\\Intercom.App\\Intercom.App.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "Microsoft.WindowsAppSDK",
+            "version": "1.6.250108002",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "src\\Intercom.App\\Intercom.App.csproj"
+              }
+            ],
+            "description": "NuGet package is incompatible",
+            "compatibility": "newVersionNeeded",
+            "recommendedVersion": "2.7.2",
+            "upgrade": {
+              "newVersion": "2.7.2"
+            }
+          },
+          {
+            "name": "Serilog",
+            "version": "4.4.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Serilog"
+            ]
+          },
+          {
+            "name": "Serilog.Sinks.File",
+            "version": "7.0.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Serilog.Sinks.File"
+            ]
+          },
+          {
+            "name": "SixLabors.ImageSharp",
+            "version": "3.2.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E SixLabors.ImageSharp"
+            ]
+          },
+          {
+            "name": "System.Security.Cryptography.ProtectedData",
+            "version": "9.0.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "NuGet package upgrade is recommended",
+            "compatibility": "valid",
+            "recommendedVersion": "11.0.1",
+            "upgrade": {
+              "newVersion": "11.0.1"
+            },
+            "transitiveChain": [
+              "Intercom.Core \u003E System.Security.Cryptography.ProtectedData"
+            ]
+          }
+        ],
+        "assemblies": [
+          {
+            "name": "Microsoft.Web.WebView2.Core.Projection",
+            "version": "",
+            "isTransitive": true,
+            "compatibility": "valid"
+          }
+        ],
+        "projectReferences": [
+          {
+            "name": "Intercom.Core",
+            "isTransitive": false,
+            "definedIn": [
+              {
+                "path": "src\\Intercom.App\\Intercom.App.csproj"
+              }
+            ],
+            "referencedProjectPath": "src\\Intercom.Core\\Intercom.Core.csproj",
+            "compatibility": "valid"
+          },
+          {
+            "name": "Intercom.App.Runtime",
+            "isTransitive": false,
+            "definedIn": [
+              {
+                "path": "src\\Intercom.App\\Intercom.App.csproj"
+              }
+            ],
+            "referencedProjectPath": "src\\Intercom.App.Runtime\\Intercom.App.Runtime.csproj",
+            "compatibility": "valid"
+          }
+        ],
+        "frameworkReferences": []
+      }
+    },
+    {
+      "name": "Intercom.App.Runtime",
+      "path": "src\\Intercom.App.Runtime\\Intercom.App.Runtime.csproj",
+      "isSdk": true,
+      "currentFrameworks": [
+        "net10.0-windows"
+      ],
+      "targetFramework": "net11.0",
+      "dependencies": {
+        "packages": [
+          {
+            "name": "Concentus",
+            "version": "2.2.2",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Concentus"
+            ]
+          },
+          {
+            "name": "Serilog",
+            "version": "4.4.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Serilog"
+            ]
+          },
+          {
+            "name": "Serilog.Sinks.File",
+            "version": "7.0.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Serilog.Sinks.File"
+            ]
+          },
+          {
+            "name": "SixLabors.ImageSharp",
+            "version": "3.2.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E SixLabors.ImageSharp"
+            ]
+          },
+          {
+            "name": "System.Security.Cryptography.ProtectedData",
+            "version": "9.0.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "NuGet package upgrade is recommended",
+            "compatibility": "valid",
+            "recommendedVersion": "11.0.1",
+            "upgrade": {
+              "newVersion": "11.0.1"
+            },
+            "transitiveChain": [
+              "Intercom.Core \u003E System.Security.Cryptography.ProtectedData"
+            ]
+          }
+        ],
+        "assemblies": [],
+        "projectReferences": [
+          {
+            "name": "Intercom.Core",
+            "isTransitive": false,
+            "definedIn": [
+              {
+                "path": "src\\Intercom.App.Runtime\\Intercom.App.Runtime.csproj"
+              }
+            ],
+            "referencedProjectPath": "src\\Intercom.Core\\Intercom.Core.csproj",
+            "compatibility": "valid"
+          }
+        ],
+        "frameworkReferences": []
+      }
+    },
+    {
+      "name": "Intercom.App.Tests",
+      "path": "tests\\Intercom.App.Tests\\Intercom.App.Tests.csproj",
+      "isSdk": true,
+      "currentFrameworks": [
+        "net10.0-windows"
+      ],
+      "targetFramework": "net11.0",
+      "dependencies": {
+        "packages": [
+          {
+            "name": "Concentus",
+            "version": "2.2.2",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Concentus"
+            ]
+          },
+          {
+            "name": "coverlet.collector",
+            "version": "6.0.4",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.App.Tests\\Intercom.App.Tests.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "CsCheck",
+            "version": "4.8.0",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.App.Tests\\Intercom.App.Tests.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "Cucumber.CucumberExpressions",
+            "version": "17.1.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Reqnroll.xUnit \u003E Reqnroll \u003E Cucumber.CucumberExpressions"
+            ]
+          },
+          {
+            "name": "Cucumber.HtmlFormatter",
+            "version": "22.2.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Reqnroll.xUnit \u003E Reqnroll \u003E Cucumber.HtmlFormatter"
+            ]
+          },
+          {
+            "name": "Cucumber.Messages",
+            "version": "30.1.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Reqnroll.xUnit \u003E Reqnroll \u003E Cucumber.Messages"
+            ]
+          },
+          {
+            "name": "Gherkin",
+            "version": "35.0.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Reqnroll.xUnit \u003E Reqnroll \u003E Gherkin"
+            ]
+          },
+          {
+            "name": "Microsoft.Bcl.AsyncInterfaces",
+            "version": "9.0.6",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Reqnroll.xUnit \u003E Reqnroll \u003E Microsoft.Bcl.AsyncInterfaces"
+            ]
+          },
+          {
+            "name": "Microsoft.CodeCoverage",
+            "version": "17.12.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Microsoft.NET.Test.Sdk \u003E Microsoft.CodeCoverage"
+            ]
+          },
+          {
+            "name": "Microsoft.Extensions.DependencyModel",
+            "version": "8.0.2",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Reqnroll.xUnit \u003E Reqnroll \u003E Microsoft.Extensions.DependencyModel"
+            ]
+          },
+          {
+            "name": "Microsoft.NET.Test.Sdk",
+            "version": "17.12.0",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.App.Tests\\Intercom.App.Tests.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "Microsoft.TestPlatform.ObjectModel",
+            "version": "17.12.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Microsoft.NET.Test.Sdk \u003E Microsoft.TestPlatform.TestHost \u003E Microsoft.TestPlatform.ObjectModel"
+            ]
+          },
+          {
+            "name": "Microsoft.TestPlatform.TestHost",
+            "version": "17.12.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Microsoft.NET.Test.Sdk \u003E Microsoft.TestPlatform.TestHost"
+            ]
+          },
+          {
+            "name": "Newtonsoft.Json",
+            "version": "13.0.1",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Microsoft.NET.Test.Sdk \u003E Microsoft.TestPlatform.TestHost \u003E Newtonsoft.Json"
+            ]
+          },
+          {
+            "name": "Reqnroll",
+            "version": "3.3.4",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Reqnroll.xUnit \u003E Reqnroll"
+            ]
+          },
+          {
+            "name": "Reqnroll.Tools.MsBuild.Generation",
+            "version": "3.3.4",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Reqnroll.xUnit \u003E Reqnroll.Tools.MsBuild.Generation"
+            ]
+          },
+          {
+            "name": "Reqnroll.xUnit",
+            "version": "3.3.4",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.App.Tests\\Intercom.App.Tests.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "Serilog",
+            "version": "4.4.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Serilog"
+            ]
+          },
+          {
+            "name": "Serilog.Sinks.File",
+            "version": "7.0.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Serilog.Sinks.File"
+            ]
+          },
+          {
+            "name": "SixLabors.ImageSharp",
+            "version": "3.2.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E SixLabors.ImageSharp"
+            ]
+          },
+          {
+            "name": "System.Security.Cryptography.ProtectedData",
+            "version": "9.0.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "NuGet package upgrade is recommended",
+            "compatibility": "valid",
+            "recommendedVersion": "11.0.1",
+            "upgrade": {
+              "newVersion": "11.0.1"
+            },
+            "transitiveChain": [
+              "Intercom.Core \u003E System.Security.Cryptography.ProtectedData"
+            ]
+          },
+          {
+            "name": "Validation",
+            "version": "2.4.18",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Reqnroll.xUnit \u003E Xunit.SkippableFact \u003E Validation"
+            ]
+          },
+          {
+            "name": "xunit",
+            "version": "2.9.2",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.App.Tests\\Intercom.App.Tests.csproj"
+              }
+            ],
+            "description": "NuGet package is deprecated",
+            "compatibility": "newVersionNeeded",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "xunit.abstractions",
+            "version": "2.0.3",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Reqnroll.xUnit \u003E xunit.core \u003E xunit.extensibility.core \u003E xunit.abstractions"
+            ]
+          },
+          {
+            "name": "xunit.analyzers",
+            "version": "1.16.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "xunit \u003E xunit.analyzers"
+            ]
+          },
+          {
+            "name": "xunit.assert",
+            "version": "2.9.2",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "xunit \u003E xunit.assert"
+            ]
+          },
+          {
+            "name": "xunit.core",
+            "version": "2.9.2",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Reqnroll.xUnit \u003E xunit.core"
+            ]
+          },
+          {
+            "name": "xunit.extensibility.core",
+            "version": "2.9.2",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Reqnroll.xUnit \u003E xunit.core \u003E xunit.extensibility.core"
+            ]
+          },
+          {
+            "name": "xunit.extensibility.execution",
+            "version": "2.9.2",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Reqnroll.xUnit \u003E Xunit.SkippableFact \u003E xunit.extensibility.execution"
+            ]
+          },
+          {
+            "name": "xunit.runner.visualstudio",
+            "version": "2.8.2",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.App.Tests\\Intercom.App.Tests.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "Xunit.SkippableFact",
+            "version": "1.4.13",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Reqnroll.xUnit \u003E Xunit.SkippableFact"
+            ]
+          }
+        ],
+        "assemblies": [],
+        "projectReferences": [
+          {
+            "name": "Intercom.Core",
+            "isTransitive": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.App.Tests\\Intercom.App.Tests.csproj"
+              }
+            ],
+            "referencedProjectPath": "src\\Intercom.Core\\Intercom.Core.csproj",
+            "compatibility": "valid"
+          },
+          {
+            "name": "Intercom.App.Runtime",
+            "isTransitive": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.App.Tests\\Intercom.App.Tests.csproj"
+              }
+            ],
+            "referencedProjectPath": "src\\Intercom.App.Runtime\\Intercom.App.Runtime.csproj",
+            "compatibility": "valid"
+          }
+        ],
+        "frameworkReferences": []
+      }
+    },
+    {
+      "name": "Intercom.ArchitectureTests",
+      "path": "tests\\Intercom.ArchitectureTests\\Intercom.ArchitectureTests.csproj",
+      "isSdk": true,
+      "currentFrameworks": [
+        "net10.0-windows10.0.19041.0"
+      ],
+      "targetFramework": "net11.0",
+      "dependencies": {
+        "packages": [
+          {
+            "name": "Concentus",
+            "version": "2.2.2",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Concentus"
+            ]
+          },
+          {
+            "name": "coverlet.collector",
+            "version": "6.0.4",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.ArchitectureTests\\Intercom.ArchitectureTests.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "Microsoft.CodeCoverage",
+            "version": "17.14.1",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Microsoft.NET.Test.Sdk \u003E Microsoft.CodeCoverage"
+            ]
+          },
+          {
+            "name": "Microsoft.NET.Test.Sdk",
+            "version": "17.14.1",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.ArchitectureTests\\Intercom.ArchitectureTests.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "Microsoft.TestPlatform.ObjectModel",
+            "version": "17.14.1",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Microsoft.NET.Test.Sdk \u003E Microsoft.TestPlatform.TestHost \u003E Microsoft.TestPlatform.ObjectModel"
+            ]
+          },
+          {
+            "name": "Microsoft.TestPlatform.TestHost",
+            "version": "17.14.1",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Microsoft.NET.Test.Sdk \u003E Microsoft.TestPlatform.TestHost"
+            ]
+          },
+          {
+            "name": "Mono.Cecil",
+            "version": "0.11.3",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "NetArchTest.Rules \u003E Mono.Cecil"
+            ]
+          },
+          {
+            "name": "NetArchTest.Rules",
+            "version": "1.3.2",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.ArchitectureTests\\Intercom.ArchitectureTests.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "Newtonsoft.Json",
+            "version": "13.0.3",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Microsoft.NET.Test.Sdk \u003E Microsoft.TestPlatform.TestHost \u003E Newtonsoft.Json"
+            ]
+          },
+          {
+            "name": "Serilog",
+            "version": "4.4.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Serilog"
+            ]
+          },
+          {
+            "name": "Serilog.Sinks.File",
+            "version": "7.0.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Serilog.Sinks.File"
+            ]
+          },
+          {
+            "name": "SixLabors.ImageSharp",
+            "version": "3.2.0",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.ArchitectureTests\\Intercom.ArchitectureTests.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "System.Security.Cryptography.ProtectedData",
+            "version": "9.0.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "NuGet package upgrade is recommended",
+            "compatibility": "valid",
+            "recommendedVersion": "11.0.1",
+            "upgrade": {
+              "newVersion": "11.0.1"
+            },
+            "transitiveChain": [
+              "Intercom.Core \u003E System.Security.Cryptography.ProtectedData"
+            ]
+          },
+          {
+            "name": "xunit",
+            "version": "2.9.3",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.ArchitectureTests\\Intercom.ArchitectureTests.csproj"
+              }
+            ],
+            "description": "NuGet package is deprecated",
+            "compatibility": "newVersionNeeded",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "xunit.abstractions",
+            "version": "2.0.3",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "xunit \u003E xunit.core \u003E xunit.extensibility.core \u003E xunit.abstractions"
+            ]
+          },
+          {
+            "name": "xunit.analyzers",
+            "version": "1.18.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "xunit \u003E xunit.analyzers"
+            ]
+          },
+          {
+            "name": "xunit.assert",
+            "version": "2.9.3",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "xunit \u003E xunit.assert"
+            ]
+          },
+          {
+            "name": "xunit.core",
+            "version": "2.9.3",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "xunit \u003E xunit.core"
+            ]
+          },
+          {
+            "name": "xunit.extensibility.core",
+            "version": "2.9.3",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "xunit \u003E xunit.core \u003E xunit.extensibility.core"
+            ]
+          },
+          {
+            "name": "xunit.extensibility.execution",
+            "version": "2.9.3",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "xunit \u003E xunit.core \u003E xunit.extensibility.execution"
+            ]
+          },
+          {
+            "name": "xunit.runner.visualstudio",
+            "version": "3.1.4",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.ArchitectureTests\\Intercom.ArchitectureTests.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          }
+        ],
+        "assemblies": [],
+        "projectReferences": [
+          {
+            "name": "Intercom.Core",
+            "isTransitive": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.ArchitectureTests\\Intercom.ArchitectureTests.csproj"
+              }
+            ],
+            "referencedProjectPath": "src\\Intercom.Core\\Intercom.Core.csproj",
+            "compatibility": "valid"
+          },
+          {
+            "name": "Intercom.App.Runtime",
+            "isTransitive": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.ArchitectureTests\\Intercom.ArchitectureTests.csproj"
+              }
+            ],
+            "referencedProjectPath": "src\\Intercom.App.Runtime\\Intercom.App.Runtime.csproj",
+            "compatibility": "valid"
+          }
+        ],
+        "frameworkReferences": []
+      }
+    },
+    {
+      "name": "Intercom.AudioMeasurement",
+      "path": "tools\\Intercom.AudioMeasurement\\Intercom.AudioMeasurement.csproj",
+      "isSdk": true,
+      "currentFrameworks": [
+        "net10.0-windows"
+      ],
+      "targetFramework": "net11.0",
+      "dependencies": {
+        "packages": [
+          {
+            "name": "Concentus",
+            "version": "2.2.2",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Concentus"
+            ]
+          },
+          {
+            "name": "Serilog",
+            "version": "4.4.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Serilog"
+            ]
+          },
+          {
+            "name": "Serilog.Sinks.File",
+            "version": "7.0.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Serilog.Sinks.File"
+            ]
+          },
+          {
+            "name": "SixLabors.ImageSharp",
+            "version": "3.2.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E SixLabors.ImageSharp"
+            ]
+          },
+          {
+            "name": "System.Security.Cryptography.ProtectedData",
+            "version": "9.0.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "NuGet package upgrade is recommended",
+            "compatibility": "valid",
+            "recommendedVersion": "11.0.1",
+            "upgrade": {
+              "newVersion": "11.0.1"
+            },
+            "transitiveChain": [
+              "Intercom.Core \u003E System.Security.Cryptography.ProtectedData"
+            ]
+          }
+        ],
+        "assemblies": [],
+        "projectReferences": [
+          {
+            "name": "Intercom.Core",
+            "isTransitive": false,
+            "definedIn": [
+              {
+                "path": "tools\\Intercom.AudioMeasurement\\Intercom.AudioMeasurement.csproj"
+              }
+            ],
+            "referencedProjectPath": "src\\Intercom.Core\\Intercom.Core.csproj",
+            "compatibility": "valid"
+          }
+        ],
+        "frameworkReferences": []
+      }
+    },
+    {
+      "name": "Intercom.Core",
+      "path": "src\\Intercom.Core\\Intercom.Core.csproj",
+      "isSdk": true,
+      "currentFrameworks": [
+        "net10.0-windows"
+      ],
+      "targetFramework": "net11.0",
+      "dependencies": {
+        "packages": [
+          {
+            "name": "Concentus",
+            "version": "2.2.2",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "src\\Intercom.Core\\Intercom.Core.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "Serilog",
+            "version": "4.4.0",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "src\\Intercom.Core\\Intercom.Core.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "Serilog.Sinks.File",
+            "version": "7.0.0",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "src\\Intercom.Core\\Intercom.Core.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "SixLabors.ImageSharp",
+            "version": "3.2.0",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "src\\Intercom.Core\\Intercom.Core.csproj"
+              }
+            ],
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": ""
+          },
+          {
+            "name": "System.Security.Cryptography.ProtectedData",
+            "version": "9.0.0",
+            "isTransitive": false,
+            "isGlobal": false,
+            "isImplicit": false,
+            "definedIn": [
+              {
+                "path": "src\\Intercom.Core\\Intercom.Core.csproj"
+              }
+            ],
+            "description": "NuGet package upgrade is recommended",
+            "compatibility": "valid",
+            "recommendedVersion": "11.0.1",
+            "upgrade": {
+              "newVersion": "11.0.1"
+            }
+          }
+        ],
+        "assemblies": [],
+        "projectReferences": [],
+        "frameworkReferences": []
+      }
+    },
+    {
+      "name": "Intercom.Discovery.Integration",
+      "path": "tests\\Intercom.Discovery.Integration\\Intercom.Discovery.Integration.csproj",
+      "isSdk": true,
+      "currentFrameworks": [
+        "net10.0-windows"
+      ],
+      "targetFramework": "net11.0",
+      "dependencies": {
+        "packages": [
+          {
+            "name": "Concentus",
+            "version": "2.2.2",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Concentus"
+            ]
+          },
+          {
+            "name": "Serilog",
+            "version": "4.4.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Serilog"
+            ]
+          },
+          {
+            "name": "Serilog.Sinks.File",
+            "version": "7.0.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E Serilog.Sinks.File"
+            ]
+          },
+          {
+            "name": "SixLabors.ImageSharp",
+            "version": "3.2.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "",
+            "compatibility": "valid",
+            "recommendedVersion": "",
+            "transitiveChain": [
+              "Intercom.Core \u003E SixLabors.ImageSharp"
+            ]
+          },
+          {
+            "name": "System.Security.Cryptography.ProtectedData",
+            "version": "9.0.0",
+            "isTransitive": true,
+            "isGlobal": false,
+            "isImplicit": false,
+            "description": "NuGet package upgrade is recommended",
+            "compatibility": "valid",
+            "recommendedVersion": "11.0.1",
+            "upgrade": {
+              "newVersion": "11.0.1"
+            },
+            "transitiveChain": [
+              "Intercom.Core \u003E System.Security.Cryptography.ProtectedData"
+            ]
+          }
+        ],
+        "assemblies": [],
+        "projectReferences": [
+          {
+            "name": "Intercom.Core",
+            "isTransitive": false,
+            "definedIn": [
+              {
+                "path": "tests\\Intercom.Discovery.Integration\\Intercom.Discovery.Integration.csproj"
+              }
+            ],
+            "referencedProjectPath": "src\\Intercom.Core\\Intercom.Core.csproj",
+            "compatibility": "valid"
+          }
+        ],
+        "frameworkReferences": []
+      }
+    },
+    {
+      "name": "jitter-buffer",
+      "path": "prototypes\\15-audio-jitter-buffer\\jitter-buffer.csproj",
+      "isSdk": true,
+      "currentFrameworks": [
+        "net9.0"
+      ],
+      "targetFramework": "net11.0",
+      "dependencies": {
+        "packages": [],
+        "assemblies": [],
+        "projectReferences": [],
+        "frameworkReferences": []
+      }
+    },
+    {
+      "name": "lan-resilience",
+      "path": "prototypes\\14-lan-resilience\\lan-resilience.csproj",
+      "isSdk": true,
+      "currentFrameworks": [
+        "net9.0"
+      ],
+      "targetFramework": "net11.0",
+      "dependencies": {
+        "packages": [],
+        "assemblies": [],
+        "projectReferences": [],
+        "frameworkReferences": []
+      }
+    },
+    {
+      "name": "push-to-talk",
+      "path": "prototypes\\16-push-to-talk-input\\push-to-talk.csproj",
+      "isSdk": true,
+      "currentFrameworks": [
+        "net9.0-windows"
+      ],
+      "targetFramework": "net11.0",
+      "dependencies": {
+        "packages": [],
+        "assemblies": [],
+        "projectReferences": [],
+        "frameworkReferences": []
+      }
+    }
+  ]
+}

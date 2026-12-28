@@ -1,4 +1,5 @@
 using Intercom.ControlChannel;
+using Intercom.Diagnostics;
 using Intercom.Identity;
 
 namespace Intercom.Pairing;
@@ -6,7 +7,8 @@ namespace Intercom.Pairing;
 /// <summary>
 /// Orchestrates one pairing ceremony against one peer's live
 /// <see cref="ConnectionTrust.PairingOnly"/> connection: generates this
-/// side's nonce, exchanges <see cref="PairingNonceMessage"/> frames, computes
+/// side's nonce, exchanges <see cref="PairingCommitmentMessage"/> frames, only
+/// then reveals the nonces in <see cref="PairingNonceMessage"/> frames, computes
 /// the shared six-digit SAS once both nonces are known
 /// (<see cref="PairingTranscript"/>), tracks confirmation state
 /// (<see cref="PairingCeremony"/>), and — the instant both sides have
@@ -44,6 +46,9 @@ public sealed class PairingCeremonyCoordinator
 
     readonly object _gate = new();
     readonly PairingCeremony _ceremony = new();
+    PairingCommitmentMessage? _remoteCommitment;
+    bool _localCommitmentSent;
+    bool _localNonceRevealed;
     PairingPeerRecord? _remoteRecord;
     string? _code;
     string? _localFriendlyName;
@@ -66,6 +71,11 @@ public sealed class PairingCeremonyCoordinator
     /// fires.</summary>
     public event Action? Expired;
 
+    /// <summary>Set before <see cref="Rejected"/> is raised when this side
+    /// stopped the ceremony because the remote side broke the protocol. Null
+    /// for an ordinary human reject.</summary>
+    public string? FailureReason { get; private set; }
+
     public PairingCeremonyPhase Phase { get { lock (_gate) { return _ceremony.Phase; } } }
 
     public PairingCeremonyCoordinator(
@@ -78,7 +88,8 @@ public sealed class PairingCeremonyCoordinator
         byte[] remoteCertificate,
         DateTimeOffset startedAt,
         Func<DateTimeOffset>? clock = null,
-        PairingNonce? localNonce = null)
+        PairingNonce? localNonce = null,
+        bool localCommitmentSent = false)
     {
         _transport = transport;
         _identityStore = identityStore;
@@ -90,28 +101,71 @@ public sealed class PairingCeremonyCoordinator
         _startedAt = startedAt;
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
         _localNonce = localNonce ?? PairingNonce.Generate();
+        _localCommitmentSent = localCommitmentSent;
 
         _transport.FrameReceived += OnFrameReceived;
     }
 
-    /// <summary>Sends this side's nonce-exchange message. Call once, after
-    /// construction.</summary>
-    public Task StartAsync(CancellationToken cancellationToken)
+    /// <summary>Sends this side's commitment, unless the caller already sent
+    /// it. Call once, after construction. The nonce itself is revealed only
+    /// after the remote commitment has arrived.</summary>
+    public async Task StartAsync(CancellationToken cancellationToken)
     {
-        var message = new PairingNonceMessage
+        bool alreadySent;
+        lock (_gate) { alreadySent = _localCommitmentSent; }
+        if (!alreadySent)
         {
-            Nonce = _localNonce,
-            PeerId = _localPeerId,
-            ProtocolVersion = Hello.CurrentProtocolVersion,
-            Intent = PairingIntent.Pair,
+            await _transport.SendAsync(
+                CreateCommitment(_localSpki, _localPeerId, _localNonce).ToFrame(Guid.NewGuid()),
+                cancellationToken).ConfigureAwait(false);
+            lock (_gate) { _localCommitmentSent = true; }
+        }
+        await RevealNonceIfReadyAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static PairingCommitmentMessage CreateCommitment(SpkiPin localSpki, Guid localPeerId, PairingNonce localNonce)
+    {
+        var reveal = CreateReveal(localPeerId, localNonce);
+        return new PairingCommitmentMessage
+        {
+            Commitment = PairingCommitment.Compute(localSpki, reveal),
+            PeerId = reveal.PeerId,
+            ProtocolVersion = reveal.ProtocolVersion,
+            Intent = reveal.Intent,
         };
-        return _transport.SendAsync(message.ToFrame(Guid.NewGuid()), cancellationToken);
+    }
+
+    static PairingNonceMessage CreateReveal(Guid localPeerId, PairingNonce localNonce) => new()
+    {
+        Nonce = localNonce,
+        PeerId = localPeerId,
+        ProtocolVersion = Hello.CurrentProtocolVersion,
+        Intent = PairingIntent.Pair,
+    };
+
+    /// <summary>The order here is the security property: revealing this nonce
+    /// before the remote side is committed would let a man in the middle search
+    /// for a nonce that makes both displayed codes equal.</summary>
+    async Task RevealNonceIfReadyAsync(CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            if (_localNonceRevealed || !_localCommitmentSent || _remoteCommitment is null || _ceremony.IsTerminal) return;
+            _localNonceRevealed = true;
+        }
+        await _transport.SendAsync(
+            CreateReveal(_localPeerId, _localNonce).ToFrame(Guid.NewGuid()), cancellationToken).ConfigureAwait(false);
     }
 
     void OnFrameReceived(ControlFrame frame)
     {
+        lock (_gate) { if (_ceremony.IsTerminal) return; }
+
         switch (frame.Type)
         {
+            case ControlMessageType.PairingCommitment:
+                HandleRemoteCommitment(PairingFrameCodec.DecodeCommitment(frame));
+                break;
             case ControlMessageType.PairingNonce:
                 HandleRemoteNonce(PairingFrameCodec.DecodeNonce(frame));
                 break;
@@ -124,25 +178,85 @@ public sealed class PairingCeremonyCoordinator
         }
     }
 
+    void HandleRemoteCommitment(PairingCommitmentMessage message)
+    {
+        string? violation = null;
+        lock (_gate)
+        {
+            if (_ceremony.IsTerminal) return;
+            if (_remoteCommitment is not null) violation = "The other PC sent more than one pairing commitment.";
+            else if (message.PeerId != _remotePeerIdHint) violation = "The other PC reported an unexpected peer ID.";
+            else if (message.ProtocolVersion != Hello.CurrentProtocolVersion || message.Intent != PairingIntent.Pair)
+                violation = "The other PC uses a different Intercom version. Update both PCs, then pair again.";
+            else _remoteCommitment = message;
+        }
+
+        _ = violation is null ? RevealAfterCommitmentAsync() : FailAsync(violation);
+    }
+
+    async Task RevealAfterCommitmentAsync()
+    {
+        try
+        {
+            await RevealNonceIfReadyAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // The connection is dead. Its owner sees the drop and ends the ceremony.
+            DiagnosticLog.Current.Warning("pairing.reveal-failed", $"peer={_remotePeerIdHint}", ex);
+        }
+    }
+
     void HandleRemoteNonce(PairingNonceMessage message)
     {
-        string code;
+        string? code = null;
         lock (_gate)
         {
             if (_ceremony.IsTerminal || _remoteRecord is not null) return;
 
-            _remoteRecord = new PairingPeerRecord
+            if (_remoteCommitment is not null && PairingCommitment.Matches(_remoteCommitment, _remoteSpki, message))
             {
-                Spki = _remoteSpki,
-                Nonce = message.Nonce,
-                PeerId = message.PeerId,
-            };
+                _remoteRecord = new PairingPeerRecord
+                {
+                    Spki = _remoteSpki,
+                    Nonce = message.Nonce,
+                    PeerId = message.PeerId,
+                };
 
-            var localRecord = new PairingPeerRecord { Spki = _localSpki, Nonce = _localNonce, PeerId = _localPeerId };
-            code = _code = PairingTranscript.ComputeCode(Hello.CurrentProtocolVersion, localRecord, _remoteRecord);
+                var localRecord = new PairingPeerRecord { Spki = _localSpki, Nonce = _localNonce, PeerId = _localPeerId };
+                code = _code = PairingTranscript.ComputeCode(Hello.CurrentProtocolVersion, localRecord, _remoteRecord);
+            }
         }
 
+        if (code is null)
+        {
+            _ = FailAsync("The other PC failed the pairing security check. Pairing was stopped.");
+            return;
+        }
         CodeReady?.Invoke(FormatCode(code));
+    }
+
+    /// <summary>Stops the ceremony because the remote side broke the protocol.
+    /// The phase becomes terminal before any I/O, so nothing can approve the
+    /// peer while the reject frame is being sent.</summary>
+    async Task FailAsync(string reason)
+    {
+        lock (_gate)
+        {
+            if (!_ceremony.Reject()) return;
+            FailureReason = reason;
+        }
+        DiagnosticLog.Current.Warning("pairing.protocol-violation", $"peer={_remotePeerIdHint} reason={reason}");
+        try
+        {
+            await _transport.SendAsync(PairingFrameCodec.RejectFrame(Guid.NewGuid()), CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Current.Warning("pairing.reject-send-failed", $"peer={_remotePeerIdHint}", ex);
+        }
+        _identityStore.CompletePairing(_remotePeerIdHint);
+        Rejected?.Invoke();
     }
 
     /// <summary>The local user stamped a postcard "approved". Sends the
@@ -153,7 +267,9 @@ public sealed class PairingCeremonyCoordinator
         bool shouldSend;
         lock (_gate)
         {
-            shouldSend = !_ceremony.IsTerminal && _ceremony.Phase is not PairingCeremonyPhase.LocalConfirmed;
+            // No code means that the user had nothing to compare yet.
+            shouldSend = _code is not null && !_ceremony.IsTerminal
+                && _ceremony.Phase is not PairingCeremonyPhase.LocalConfirmed;
             if (shouldSend) _localFriendlyName = friendlyName;
         }
         if (!shouldSend) return;
