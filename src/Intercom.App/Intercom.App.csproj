@@ -7,6 +7,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- Includes the .NET runtime, because Install.ps1 does not install it. -->
+    <SelfContained>true</SelfContained>
     <BaseOutputPath>bin\x64\</BaseOutputPath>
     <AppendPlatformToOutputPath>false</AppendPlatformToOutputPath>
     <UseWinUI>true</UseWinUI>

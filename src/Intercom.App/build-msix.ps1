@@ -9,16 +9,6 @@ $ErrorActionPreference = 'Stop'
 $projectDirectory = $PSScriptRoot
 $repositoryRoot = Split-Path (Split-Path $projectDirectory -Parent) -Parent
 $artifactsDirectory = Join-Path $repositoryRoot 'artifacts\msix'
-$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-
-if (-not (Test-Path -LiteralPath $vswhere)) {
-    throw 'Visual Studio Installer (vswhere.exe) was not found.'
-}
-
-$msbuild = & $vswhere -latest -prerelease -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
-if (-not $msbuild) {
-    throw 'Visual Studio MSBuild was not found. Install the Windows application development workload.'
-}
 
 New-Item -ItemType Directory -Path $artifactsDirectory -Force | Out-Null
 
@@ -45,9 +35,8 @@ if (-not $certificate) {
 $publicCertificate = Join-Path $artifactsDirectory 'Intercom-Development.cer'
 Export-Certificate -Cert $certificate -FilePath $publicCertificate -Force | Out-Null
 
-& $msbuild (Join-Path $projectDirectory 'Intercom.App.csproj') `
-    -restore `
-    -p:Configuration=$Configuration `
+dotnet build (Join-Path $projectDirectory 'Intercom.App.csproj') `
+    -c $Configuration `
     -p:Platform=x64 `
     -p:GenerateAppxPackageOnBuild=true `
     -p:AppxSymbolPackageEnabled=false `
