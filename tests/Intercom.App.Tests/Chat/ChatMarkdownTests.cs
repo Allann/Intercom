@@ -70,6 +70,42 @@ public sealed class ChatMarkdownTests
         Assert.Equal("bullet bold strike code italic", document.SpeechText);
     }
 
+    [Theory]
+    [InlineData("https://%")]
+    [InlineData("https://:80")]
+    [InlineData("[menu](https://[)")]
+    [InlineData("https://family.example:99999/a")]
+    public void Parse_KeepsAnInvalidLinkAsText(string source)
+    {
+        var document = ChatMarkdown.Parse(source);
+
+        Assert.Empty(document.Inlines.OfType<ChatLinkRun>());
+        Assert.Equal(source, document.PlainText);
+    }
+
+    [Theory]
+    [InlineData("See https://family.example/menu.", "https://family.example/menu", ".")]
+    [InlineData("https://family.example/menu, or not", "https://family.example/menu", ", or not")]
+    public void Parse_DoesNotPutSentencePunctuationInALink(string source, string link, string after)
+    {
+        var document = ChatMarkdown.Parse(source);
+
+        Assert.Equal(link, Assert.Single(document.Inlines.OfType<ChatLinkRun>()).Text);
+        Assert.EndsWith(link + after, document.PlainText);
+    }
+
+    [Theory]
+    [InlineData("\r")]
+    [InlineData("\r\n")]
+    [InlineData("\n")]
+    public void Parse_KeepsEachKindOfLineBreak(string lineBreak)
+    {
+        var document = ChatMarkdown.Parse($"- milk{lineBreak}- bread");
+
+        Assert.Equal("• milk\n• bread", document.PlainText);
+        Assert.Equal("milk bread", document.SpeechText);
+    }
+
     [Fact]
     public void Parse_EmptySource_ReturnsEmptyDocument()
     {

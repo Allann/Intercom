@@ -1,4 +1,5 @@
 using Intercom.ControlChannel;
+using Intercom.Diagnostics;
 using System.Security.Cryptography;
 
 namespace Intercom.Chat;
@@ -19,13 +20,13 @@ public sealed class RichChatService
     readonly object _imageGate = new();
     readonly Dictionary<Guid, IncomingImage> _incomingImages = [];
     Guid? _outgoingImageId;
-    readonly HashSet<Guid> _cancelledOutgoingImages = [];
 
     public ChatConversation Conversation { get; }
     public bool SupportsMarkdown => _transport.RemoteCapabilities.HasFlag(Capability.ChatMarkdown);
     public bool SupportsImages => _transport.RemoteCapabilities.HasFlag(Capability.ChatImages);
     public bool SupportsTyping => _transport.RemoteCapabilities.HasFlag(Capability.ChatTyping);
     public bool IsPeerTyping => _peerTypingExpiresAt is { } expires && expires > _clock();
+    public bool IsSendingImage { get { lock (_imageGate) { return _outgoingImageId is not null; } } }
     public event Action<bool>? PeerTypingChanged;
     public event Action<ChatMessage>? MessageReceived;
     public event Action<Guid>? IncomingImageStarted;
@@ -53,12 +54,24 @@ public sealed class RichChatService
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>The peer also stops the indicator after a few seconds, so a
+    /// signal that fails must not stop the message that follows it.</summary>
+    async Task StopTypingAsync(CancellationToken cancellationToken)
+    {
+        try { await SetTypingAsync(false, cancellationToken).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            DiagnosticLog.Current.Warning("chat.typing-signal-failed", ex.GetType().Name);
+        }
+    }
+
     public async Task<ChatMessage> SendTextAsync(string text, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("A chat message cannot be blank.", nameof(text));
         if (text.Length > MaxMessageCharacters) throw new ArgumentException($"Chat messages are limited to {MaxMessageCharacters} characters.", nameof(text));
-        if (_localTyping) await SetTypingAsync(false, cancellationToken).ConfigureAwait(false);
+        text = ChatMarkdown.NormalizeLineBreaks(text);
+        await StopTypingAsync(cancellationToken).ConfigureAwait(false);
 
         var id = Guid.NewGuid();
         var message = Conversation.AddOutbound(id, text);
@@ -87,20 +100,19 @@ public sealed class RichChatService
             if (_outgoingImageId is not null) throw new InvalidOperationException("An image transfer is already active in this conversation.");
             _outgoingImageId = transferId;
         }
-        if (_localTyping) await SetTypingAsync(false, cancellationToken).ConfigureAwait(false);
+        caption = ChatMarkdown.NormalizeLineBreaks(caption);
+        await StopTypingAsync(cancellationToken).ConfigureAwait(false);
         var message = Conversation.AddOutboundImage(transferId, image, caption);
         try
         {
             await _transport.SendAsync(ChatImageFrameCodec.Start(image, caption, transferId), cancellationToken).ConfigureAwait(false);
             for (var offset = 0; offset < image.Bytes.Length; offset += ChatImageFrameCodec.MaxChunkBytes)
             {
-                lock (_imageGate) { if (_cancelledOutgoingImages.Contains(transferId)) return message; }
-                if (Conversation.Messages.First(item => item.MessageId == transferId).TransferState == ChatTransferState.RecipientCancelled) return message;
+                if (!Conversation.UpdateImageProgress(transferId, offset / (double)image.Bytes.Length)) return message;
                 var length = Math.Min(ChatImageFrameCodec.MaxChunkBytes, image.Bytes.Length - offset);
                 await _transport.SendAsync(ChatImageFrameCodec.Chunk(transferId, offset, image.Bytes.AsSpan(offset, length)), cancellationToken).ConfigureAwait(false);
-                lock (_imageGate) { if (_cancelledOutgoingImages.Contains(transferId)) return message; }
-                Conversation.UpdateImage(transferId, image, ChatTransferState.Sending, (offset + length) / (double)image.Bytes.Length);
             }
+            if (!Conversation.UpdateImageProgress(transferId, 1)) return message;
             await _transport.SendAsync(ChatImageFrameCodec.Signal(ControlMessageType.ChatImageComplete, transferId), cancellationToken).ConfigureAwait(false);
             return message;
         }
@@ -111,24 +123,23 @@ public sealed class RichChatService
         }
         finally
         {
-            lock (_imageGate) { if (_outgoingImageId == transferId) _outgoingImageId = null; _cancelledOutgoingImages.Remove(transferId); }
+            lock (_imageGate) { if (_outgoingImageId == transferId) _outgoingImageId = null; }
         }
     }
 
     public async Task CancelOutgoingImageAsync(Guid transferId, CancellationToken cancellationToken)
     {
-        lock (_imageGate)
-        {
-            if (_outgoingImageId != transferId) return;
-            _cancelledOutgoingImages.Add(transferId);
-        }
+        lock (_imageGate) { if (_outgoingImageId != transferId) return; }
         Conversation.UpdateImage(transferId, null, ChatTransferState.Cancelled, 0, ChatDeliveryState.Undelivered);
         await _transport.SendAsync(ChatImageFrameCodec.Signal(ControlMessageType.ChatImageCancelled, transferId), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task CancelImageAsync(Guid transferId, CancellationToken cancellationToken)
     {
-        lock (_imageGate) { _incomingImages.Remove(transferId); }
+        IncomingImage? incoming;
+        lock (_imageGate) { _incomingImages.Remove(transferId, out incoming); }
+        if (incoming is null) return;
+        incoming.Buffer.Dispose();
         Conversation.UpdateImage(transferId, null, ChatTransferState.Cancelled, 0, ChatDeliveryState.Undelivered);
         await _transport.SendAsync(ChatImageFrameCodec.Signal(ControlMessageType.ChatImageCancelled, transferId), cancellationToken).ConfigureAwait(false);
     }
@@ -207,13 +218,15 @@ public sealed class RichChatService
         try { chunk = ChatImageFrameCodec.DecodeChunk(frame); }
         catch (MalformedFrameException) { return; }
         IncomingImage? incoming;
+        double progress;
         lock (_imageGate)
         {
             if (!_incomingImages.TryGetValue(transferId, out incoming) || chunk.Offset != incoming.Buffer.Length
                 || incoming.Buffer.Length + chunk.Bytes.Length > incoming.Start.TotalBytes) return;
             incoming.Buffer.Write(chunk.Bytes.Span);
+            progress = incoming.Buffer.Length / (double)incoming.Start.TotalBytes;
         }
-        Conversation.UpdateImage(transferId, null, ChatTransferState.Receiving, incoming.Buffer.Length / (double)incoming.Start.TotalBytes);
+        Conversation.UpdateImageProgress(transferId, progress);
     }
 
     async Task CompleteIncomingImageAsync(ControlFrame frame)
@@ -265,15 +278,15 @@ public sealed class RichChatService
 
     void OnConnectionDropped()
     {
+        MarkActiveImagesFailed();
         Conversation.MarkAllPendingUndelivered();
-        MarkPendingImagesFailed();
         ClearImageTransfers();
         ClearPeerTyping();
     }
 
-    void MarkPendingImagesFailed()
+    void MarkActiveImagesFailed()
     {
-        foreach (var message in Conversation.Messages.Where(item => item.ContentKind == ChatContentKind.Image && item.DeliveryState == ChatDeliveryState.Undelivered))
+        foreach (var message in Conversation.Messages.Where(item => item.IsTransferringImage))
             Conversation.UpdateImage(message.MessageId, null, ChatTransferState.Failed, message.TransferProgress, ChatDeliveryState.Undelivered);
     }
 
@@ -284,7 +297,6 @@ public sealed class RichChatService
             foreach (var incoming in _incomingImages.Values) incoming.Buffer.Dispose();
             _incomingImages.Clear();
             _outgoingImageId = null;
-            _cancelledOutgoingImages.Clear();
         }
     }
 

@@ -56,4 +56,28 @@ public sealed record ChatMessage
     public OptimizedChatImage? Image { get; init; }
     public ChatTransferState TransferState { get; init; }
     public double TransferProgress { get; init; }
+
+    public bool CanResend => Direction == ChatMessageDirection.Sent && DeliveryState == ChatDeliveryState.Undelivered;
+
+    public bool IsTransferringImage => ContentKind == ChatContentKind.Image
+        && TransferState is ChatTransferState.Sending or ChatTransferState.Receiving;
+
+    public string StatusText => TransferState switch
+    {
+        ChatTransferState.Sending => $"sending… {ProgressPercent}%",
+        ChatTransferState.Receiving => $"receiving… {ProgressPercent}%",
+        ChatTransferState.Failed => "image not received",
+        ChatTransferState.Cancelled => "cancelled",
+        ChatTransferState.RecipientCancelled => "recipient cancelled",
+        _ => DeliveryText,
+    };
+
+    int ProgressPercent => (int)(TransferProgress * 100);
+
+    string DeliveryText => Direction == ChatMessageDirection.Received ? "received" : DeliveryState switch
+    {
+        ChatDeliveryState.Pending => "sending…",
+        ChatDeliveryState.Delivered => "delivered",
+        _ => "undelivered",
+    };
 }

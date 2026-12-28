@@ -131,6 +131,83 @@ public sealed class RichChatServiceTests
     }
 
     [Fact]
+    public async Task RecipientCancellationDuringAPart_StopsTheTransfer()
+    {
+        var (senderTransport, receiverTransport) = LinkedChatTransport.CreatePair();
+        var sender = new RichChatService(senderTransport);
+        var receiver = new RichChatService(receiverTransport);
+        var parts = 0;
+        senderTransport.Sending += frame =>
+        {
+            if (frame.Type != Intercom.ControlChannel.ControlMessageType.ChatImageChunk || ++parts != 2) return;
+            receiver.CancelImageAsync(frame.CorrelationId!.Value, CancellationToken.None).GetAwaiter().GetResult();
+        };
+
+        await sender.SendImageAsync(new OptimizedChatImage(new byte[500_000], 1024, 768, ChatImageFormat.Jpeg), "", CancellationToken.None);
+
+        Assert.Equal(2, parts);
+        Assert.Equal(ChatTransferState.RecipientCancelled, sender.Conversation.Messages.Single().TransferState);
+        Assert.Equal(ChatTransferState.Cancelled, receiver.Conversation.Messages.Single().TransferState);
+        Assert.False(sender.IsSendingImage);
+    }
+
+    [Fact]
+    public async Task ConnectionDropDuringAPart_KeepsTheImageFailed()
+    {
+        var transport = new LinkedChatTransport();
+        var service = new RichChatService(transport);
+        transport.Sending += frame =>
+        {
+            if (frame.Type == Intercom.ControlChannel.ControlMessageType.ChatImageChunk) transport.Drop();
+        };
+
+        await service.SendImageAsync(new OptimizedChatImage(new byte[500_000], 1024, 768, ChatImageFormat.Jpeg), "", CancellationToken.None);
+
+        var message = service.Conversation.Messages.Single();
+        Assert.Equal(ChatTransferState.Failed, message.TransferState);
+        Assert.True(message.CanResend);
+    }
+
+    [Fact]
+    public async Task CancelAfterTheImageArrived_KeepsTheImage()
+    {
+        var (senderTransport, receiverTransport) = LinkedChatTransport.CreatePair();
+        var sender = new RichChatService(senderTransport);
+        var receiver = new RichChatService(receiverTransport);
+        using var source = new MemoryStream(
+            await TestImages.EncodeAsync(BitmapEncoder.PngEncoderId, TestImages.Noise(20, 10), 20, 10));
+        var arrived = new TaskCompletionSource<ChatMessage>();
+        receiver.MessageReceived += arrived.SetResult;
+        await sender.SendImageAsync(await ChatImageOptimizer.OptimizeAsync(source, CancellationToken.None), "", CancellationToken.None);
+        var message = await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await receiver.CancelImageAsync(message.MessageId, CancellationToken.None);
+
+        Assert.Equal(ChatTransferState.Delivered, receiver.Conversation.Messages.Single().TransferState);
+    }
+
+    [Theory]
+    [InlineData(ChatMessageDirection.Sent, ChatTransferState.Sending, ChatDeliveryState.Pending, "sending… 40%")]
+    [InlineData(ChatMessageDirection.Received, ChatTransferState.Receiving, ChatDeliveryState.Pending, "receiving… 40%")]
+    [InlineData(ChatMessageDirection.Received, ChatTransferState.Delivered, ChatDeliveryState.Delivered, "received")]
+    [InlineData(ChatMessageDirection.Sent, ChatTransferState.Delivered, ChatDeliveryState.Delivered, "delivered")]
+    [InlineData(ChatMessageDirection.Sent, ChatTransferState.RecipientCancelled, ChatDeliveryState.Undelivered, "recipient cancelled")]
+    [InlineData(ChatMessageDirection.Sent, ChatTransferState.Cancelled, ChatDeliveryState.Undelivered, "cancelled")]
+    [InlineData(ChatMessageDirection.Received, ChatTransferState.Failed, ChatDeliveryState.Undelivered, "image not received")]
+    [InlineData(ChatMessageDirection.Sent, ChatTransferState.None, ChatDeliveryState.Pending, "sending…")]
+    [InlineData(ChatMessageDirection.Sent, ChatTransferState.None, ChatDeliveryState.Undelivered, "undelivered")]
+    public void StatusText_DescribesTheMessage(ChatMessageDirection direction, ChatTransferState transfer, ChatDeliveryState delivery, string expected)
+    {
+        var message = new ChatMessage
+        {
+            MessageId = Guid.NewGuid(), Direction = direction, Text = "", Timestamp = default, DeliveryState = delivery,
+            ContentKind = ChatContentKind.Image, TransferState = transfer, TransferProgress = 0.4,
+        };
+
+        Assert.Equal(expected, message.StatusText);
+    }
+
+    [Fact]
     public async Task SenderCanCancelAnImageTransferInProgress()
     {
         var (senderTransport, receiverTransport) = LinkedChatTransport.CreatePair();
@@ -215,6 +292,63 @@ public sealed class RichChatServiceTests
         Assert.All(service.Conversation.Messages.Where(message => message.ContentKind == ChatContentKind.Image && message.Direction == ChatMessageDirection.Sent),
             image => Assert.Equal(ChatTransferState.Failed, image.TransferState));
         Assert.Equal(0, postDropUpdates);
+        Assert.Equal(ChatTransferState.Failed, service.Conversation.Messages.Single(message => message.MessageId == incomingId).TransferState);
+    }
+
+    [Fact]
+    public async Task ConnectionDrop_DoesNotChangeAnImageThatWasCancelledBefore()
+    {
+        var transport = new LinkedChatTransport();
+        var service = new RichChatService(transport);
+        var incomingId = Guid.NewGuid();
+        transport.Receive(ChatImageFrameCodec.Start(new OptimizedChatImage([4, 5, 6], 1, 1, ChatImageFormat.Png), "", incomingId));
+        await service.CancelImageAsync(incomingId, CancellationToken.None);
+
+        transport.Drop();
+
+        Assert.Equal(ChatTransferState.Cancelled, service.Conversation.Messages.Single().TransferState);
+    }
+
+    [Fact]
+    public async Task SendTextAsync_SendsLineBreaksThatOlderVersionsUnderstand()
+    {
+        var (senderTransport, receiverTransport) = LinkedChatTransport.CreatePair();
+        var sender = new RichChatService(senderTransport);
+        var receiver = new RichChatService(receiverTransport);
+
+        // A WinUI TextBox separates its lines with a carriage return.
+        await sender.SendTextAsync("- milk\r- bread", CancellationToken.None);
+
+        Assert.Equal("- milk\n- bread", receiver.Conversation.Messages.Single().Text);
+    }
+
+    [Fact]
+    public async Task FailedTypingSignal_DoesNotLoseTheMessageOrBlockImages()
+    {
+        var transport = new LinkedChatTransport();
+        var service = new RichChatService(transport);
+        var image = new OptimizedChatImage([1], 1, 1, ChatImageFormat.Png);
+        await service.SetTypingAsync(true, CancellationToken.None);
+        transport.Sending += frame => { if (frame.Type == ControlMessageType.ChatTyping) throw new IOException("offline"); };
+
+        await service.SendImageAsync(image, "", CancellationToken.None);
+
+        Assert.Single(service.Conversation.Messages);
+        await service.SendImageAsync(image, "", CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task IsSendingImage_IsTrueOnlyDuringTheTransfer()
+    {
+        var transport = new LinkedChatTransport();
+        var service = new RichChatService(transport);
+        var duringTransfer = false;
+        transport.Sending += _ => duringTransfer |= service.IsSendingImage;
+
+        await service.SendImageAsync(new OptimizedChatImage([1], 1, 1, ChatImageFormat.Png), "", CancellationToken.None);
+
+        Assert.True(duringTransfer);
+        Assert.False(service.IsSendingImage);
     }
 }
 

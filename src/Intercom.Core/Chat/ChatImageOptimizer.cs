@@ -55,4 +55,4 @@ public static class ChatImageOptimizer
 }
 
 public sealed class ChatImageTooLargeException(int maximumBytes)
-    : Exception($"The optimized image still exceeds the {maximumBytes}-byte chat limit.");
+    : Exception($"The image is too large. The limit is {maximumBytes / (1024 * 1024)} MiB.");

@@ -23,7 +23,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
-    <PackageReference Include="FullEmojiList" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Intercom.Core\Intercom.Core.csproj" />
