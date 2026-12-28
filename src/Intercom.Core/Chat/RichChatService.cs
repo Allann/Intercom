@@ -243,8 +243,8 @@ public sealed class RichChatService
     {
         try
         {
-            var info = Image.Identify(bytes);
-            var format = Image.DetectFormat(bytes).Name;
+            var info = Image.Identify(ChatImageOptimizer.TransferFormats, bytes);
+            var format = Image.DetectFormat(ChatImageOptimizer.TransferFormats, bytes).Name;
             return info.Width == start.Width && info.Height == start.Height
                 && (start.Format == ChatImageFormat.Jpeg ? format.Equals("JPEG", StringComparison.OrdinalIgnoreCase)
                     : format.Equals("PNG", StringComparison.OrdinalIgnoreCase));

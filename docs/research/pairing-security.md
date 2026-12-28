@@ -41,6 +41,8 @@ For an unknown certificate, the validation callback may permit only a restricted
 4. Display the code prominently on both peers with device friendly names and ask the user to compare them. Approval requires confirmation on both devices; a one-sided confirmation expires without changing trust state.
 5. Exchange confirmations inside the same TLS connection, then store the opposite SPKI pin. Close the restricted connection and reconnect under the normal approved-peer policy.
 
+> **Correction (2026-12-28):** steps 1-3 are not sufficient. The nonces must be committed before they are revealed. See "Nonce commitment" in ADR-0002.
+
 The fresh nonces prevent an attacker from precomputing a certificate that produces a chosen code. A man in the middle creates two different authenticated TLS connections and therefore different public-key/nonces transcripts; the humans detect it when the codes differ. A six-digit code has approximately 20 bits of online comparison strength, so rate-limit pairing attempts per source and globally, allow only one outstanding request per peer, expire requests after a few minutes, and show failures rather than silently retrying.
 
 This is still a security-sensitive protocol. The pairing prototype ticket must implement fixed transcript test vectors and receive focused review before production use. If a well-maintained .NET library implementing an appropriate audited SAS/Noise pairing pattern is selected later, prefer it over maintaining this construction—but do not add a large WebRTC/account/certificate platform merely for pairing.

@@ -25,6 +25,7 @@
 
             <StackPanel Spacing="6" HorizontalAlignment="Stretch" VerticalAlignment="Top" Canvas.ZIndex="10" Margin="12">
                 <InfoBar x:Name="CrashNotice" Title="Intercom closed unexpectedly last time" Message="Your settings are safe. Intercom has restarted and is available again." Severity="Warning" IsOpen="False" IsClosable="True"/>
+                <InfoBar x:Name="TrustResetNotice" Title="You must pair your devices again" Severity="Warning" IsOpen="False" IsClosable="True"/>
                 <InfoBar x:Name="PairingFailureNotice" Title="Couldn’t connect to that PC" Severity="Warning" IsOpen="False" IsClosable="True"/>
                 <InfoBar x:Name="HotkeyNotice" Title="Push-to-talk shortcut unavailable" Severity="Warning" IsOpen="False" IsClosable="True"/>
                 <InfoBar x:Name="IncomingAttentionNotice" Title="Attention card received" Severity="Informational" IsOpen="False" IsClosable="True"/>

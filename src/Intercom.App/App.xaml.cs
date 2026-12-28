@@ -46,6 +46,8 @@ public partial class App : Application
     PresenceEngine? _presenceEngine;
     PresenceReceiverService? _presenceReceiverService;
     Timer? _presenceBroadcastTimer;
+    Timer? _reconnectTimer;
+    readonly ReconnectBackoff _reconnectBackoff = new();
     SessionMessagePump? _sessionMessagePump;
     AttentionCardToastPresenter? _attentionCardToastPresenter;
     readonly UpdateChecker _updateChecker = new(
@@ -110,19 +112,7 @@ public partial class App : Application
         var outcome = _lifecycle.Start(launchedViaStartupTask);
         DiagnosticLog.Current.Info("lifecycle.started", $"startupTask={launchedViaStartupTask} identityRegenerated={outcome.IdentityWasRegenerated}");
 
-        if (outcome.IdentityWasRegenerated)
-        {
-            // TODO(#22 pairing ceremony): surface this via the shell UI — every
-            // previously approved peer is now unknown and needs re-pairing.
-            System.Diagnostics.Debug.WriteLine("Local identity was unreadable and has been regenerated.");
-        }
-        else if (outcome.RegistryWasReset)
-        {
-            // TODO(#22 pairing ceremony): surface this too — the identity is
-            // still valid, but the approved-peer list itself was unreadable
-            // and every peer now needs re-pairing.
-            System.Diagnostics.Debug.WriteLine("Approved-peer registry was unreadable and has been reset.");
-        }
+        ReportTrustReset(outcome);
         if (outcome.PendingPairingsWereReset)
         {
             System.Diagnostics.Debug.WriteLine("Pending-pairing state was unreadable and has been reset.");
@@ -153,6 +143,20 @@ public partial class App : Application
             && activatedArgs.Data is AppNotificationActivatedEventArgs notificationArgs)
         {
             _attentionCardToastPresenter?.HandleActivation(notificationArgs);
+        }
+    }
+
+    void ReportTrustReset(LaunchOutcome outcome)
+    {
+        if (outcome.IdentityWasRegenerated)
+        {
+            DiagnosticLog.Current.Warning("identity.regenerated", "Local identity was unreadable or expired and has been regenerated.");
+            _mainWindow?.ShowTrustReset("The security identity of this PC could not be read, or it expired. Intercom made a new one. On each other PC, remove this PC. Then pair the PCs again.");
+        }
+        else if (outcome.RegistryWasReset)
+        {
+            DiagnosticLog.Current.Warning("identity.registry-reset", "Approved-peer registry was unreadable and has been reset.");
+            _mainWindow?.ShowTrustReset("The list of paired devices could not be read. Pair each device with this PC again.");
         }
     }
 
@@ -308,9 +312,11 @@ public partial class App : Application
         _pairingHost.PairingCodeReady += OnPairingCodeReady;
         _pairingHost.Approved += OnPairingApproved;
         _pairingHost.PairingFailed += OnPairingFailed;
+        _pairingHost.PairingEnded += OnPairingEnded;
         _pairingHost.Start();
         _mainWindow?.AttachPeerHost(_pairingHost);
         ReconnectRememberedApprovedPeers();
+        _reconnectTimer = new Timer(_ => RetryDisconnectedPeers(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
     }
 
     void StartLanDiscoveryProbe()
@@ -398,6 +404,12 @@ public partial class App : Application
             _uiDispatcherQueue?.TryEnqueue(() => _mainWindow?.ShowPairingFailed(ex.Message));
     }
 
+    void OnPairingEnded(Guid peerId)
+    {
+        _userInitiatedPeerConnections.TryRemove(peerId, out _);
+        _uiDispatcherQueue?.TryEnqueue(() => _mainWindow?.ClosePairingCode(peerId));
+    }
+
     void OnVisiblePeersChanged()
     {
         // Native DNS-SD callbacks arrive on arbitrary threads; UI updates
@@ -426,16 +438,35 @@ public partial class App : Application
 
     void ReconnectRememberedApprovedPeers()
     {
-        if (_pairingHost is null) return;
-        foreach (var approved in _lifecycle.IdentityStore.ApprovedPeers.Where(peer =>
-                     !peer.Revoked && peer.SpkiSha256 is not null &&
-                     peer.LastKnownPort is > 0 and <= 65535 &&
-                     !string.IsNullOrWhiteSpace(peer.LastKnownAddress)))
+        foreach (var approved in ReconnectBackoff.WithSavedAddress(_lifecycle.IdentityStore.ApprovedPeers)) _ = ReconnectRememberedAsync(approved);
+    }
+
+    /// <summary>Discovery finds LAN peers again after a drop, but it does not
+    /// reach VPN peers. Their saved address must be tried again (ADR-0001).</summary>
+    void RetryDisconnectedPeers()
+    {
+        try
         {
-            var endpoint = new ManualPeerEndpoint(approved.LastKnownAddress!, approved.LastKnownPort!.Value);
-            DiagnosticLog.Current.Info("peer.reconnect-remembered", $"peer={approved.PeerId} endpoint={endpoint}");
-            _ = _pairingHost.ConnectApprovedAsync(endpoint, approved, CancellationToken.None);
+            if (_pairingHost is not { } host) return;
+            var due = _reconnectBackoff.TakeDue(
+                _lifecycle.IdentityStore.ApprovedPeers, host.ConnectedPeerIds, DateTimeOffset.UtcNow);
+            foreach (var approved in due) _ = ReconnectRememberedAsync(approved);
         }
+        catch (Exception ex)
+        {
+            // An exception that escapes a timer callback ends the process.
+            DiagnosticLog.Current.Error("peer.reconnect-schedule-failed", "Reconnect attempt could not start.", ex);
+        }
+    }
+
+    async Task ReconnectRememberedAsync(ApprovedPeer approved)
+    {
+        if (_pairingHost is not { } host) return;
+        var endpoint = new ManualPeerEndpoint(approved.LastKnownAddress!, approved.LastKnownPort!.Value);
+        DiagnosticLog.Current.Info("peer.reconnect-remembered", $"peer={approved.PeerId} endpoint={endpoint}");
+        // Short enough that an address the user enters does not wait long.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await host.ConnectApprovedAsync(endpoint, approved, timeout.Token);
     }
 
     void OnRedirectedActivation(AppActivationArguments args)
@@ -446,6 +477,7 @@ public partial class App : Application
     async void OnQuitRequested()
     {
         Program.RedirectedActivationReceived -= OnRedirectedActivation;
+        _reconnectTimer?.Dispose();
         if (_mainWindow is not null) await _mainWindow.StopAudioAsync();
         if (_lanDiscoveryProbe is not null)
         {
@@ -464,6 +496,7 @@ public partial class App : Application
             _pairingHost.PairingCodeReady -= OnPairingCodeReady;
             _pairingHost.Approved -= OnPairingApproved;
             _pairingHost.PairingFailed -= OnPairingFailed;
+            _pairingHost.PairingEnded -= OnPairingEnded;
             await _pairingHost.DisposeAsync();
         }
         _sessionMessagePump?.Dispose();

@@ -1,6 +1,10 @@
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats;
+using SixLabors.ImageSharp.Formats.Bmp;
+using SixLabors.ImageSharp.Formats.Gif;
 using SixLabors.ImageSharp.Formats.Jpeg;
 using SixLabors.ImageSharp.Formats.Png;
+using SixLabors.ImageSharp.Formats.Webp;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 
@@ -16,10 +20,25 @@ public static class ChatImageOptimizer
     public const int MinimumEdge = 1024;
     public const int MaxTransferBytes = 10 * 1024 * 1024;
 
+    // ImageSharp accepts every format it knows by default. ImageSharp 3.1.12
+    // has known vulnerabilities in its TIFF decoder (GHSA-v76p-62qx-wwq2,
+    // GHSA-wmxv-xphr-5c9g), so only the formats that chat needs are enabled.
+    static readonly DecoderOptions AttachmentFormats = new()
+    {
+        Configuration = new Configuration(new JpegConfigurationModule(), new PngConfigurationModule(),
+            new GifConfigurationModule(), new WebpConfigurationModule(), new BmpConfigurationModule()),
+    };
+
+    /// <summary>The only formats a peer may send.</summary>
+    internal static readonly DecoderOptions TransferFormats = new()
+    {
+        Configuration = new Configuration(new JpegConfigurationModule(), new PngConfigurationModule()),
+    };
+
     public static async Task<OptimizedChatImage> OptimizeAsync(Stream source, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
-        using var image = await Image.LoadAsync<Rgba32>(source, cancellationToken).ConfigureAwait(false);
+        using var image = await Image.LoadAsync<Rgba32>(AttachmentFormats, source, cancellationToken).ConfigureAwait(false);
         var sourceWasPng = image.Metadata.DecodedImageFormat?.Name.Equals("PNG", StringComparison.OrdinalIgnoreCase) == true;
         while (image.Frames.Count > 1) image.Frames.RemoveFrame(1);
         image.Mutate(context => context.AutoOrient());

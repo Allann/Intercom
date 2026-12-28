@@ -30,6 +30,39 @@ public sealed class ChatImageOptimizerTests
     }
 
     [Fact]
+    public async Task OptimizeAsync_RefusesTiff()
+    {
+        using var source = new Image<Rgba32>(16, 16);
+        await using var input = new MemoryStream();
+        await source.SaveAsTiffAsync(input);
+        input.Position = 0;
+
+        await Assert.ThrowsAsync<UnknownImageFormatException>(
+            () => ChatImageOptimizer.OptimizeAsync(input, CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("bmp")]
+    [InlineData("gif")]
+    [InlineData("webp")]
+    public async Task OptimizeAsync_AcceptsTheOtherAttachmentFormats(string format)
+    {
+        using var source = new Image<Rgba32>(16, 16, new Rgba32(20, 40, 60));
+        await using var input = new MemoryStream();
+        await (format switch
+        {
+            "bmp" => source.SaveAsBmpAsync(input),
+            "gif" => source.SaveAsGifAsync(input),
+            _ => source.SaveAsWebpAsync(input),
+        });
+        input.Position = 0;
+
+        var result = await ChatImageOptimizer.OptimizeAsync(input, CancellationToken.None);
+
+        Assert.Equal(16, result.Width);
+    }
+
+    [Fact]
     public async Task OptimizeAsync_OpaquePhotographUsesQuality80Jpeg()
     {
         using var source = new Image<Rgba32>(128, 128);

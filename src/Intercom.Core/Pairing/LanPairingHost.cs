@@ -24,14 +24,29 @@ public sealed class LanPairingHost : IAsyncDisposable
     readonly object _gate = new();
     readonly Dictionary<Guid, ActivePairing> _pairings = [];
     readonly Dictionary<Guid, TlsPairingTransport> _connections = [];
-    readonly HashSet<Guid> _connecting = [];
+    readonly Dictionary<Guid, TaskCompletionSource> _connecting = [];
     readonly Dictionary<Guid, Capability> _peerCapabilities = [];
     readonly Capability _localCapabilities;
+    readonly Func<DateTimeOffset> _clock;
+    readonly PairingRateLimiter _rateLimiter = new(); // guarded by _gate
+    Timer? _tickTimer;
+    int _ticking;
     bool _disposed;
+
+    static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
+
+    /// <summary>A pairing peer sends its first frame immediately, so a silent
+    /// connection must not hold a socket open.</summary>
+    static readonly TimeSpan FirstFrameTimeout = TimeSpan.FromSeconds(10);
 
     public event Action<Guid, string>? PairingCodeReady;
     public event Action<ApprovedPeer>? Approved;
     public event Action<Guid, Exception>? PairingFailed;
+
+    /// <summary>Raised when a live ceremony ends without approval, for any
+    /// reason. The displayed code is no longer valid. Raised after
+    /// <see cref="PairingFailed"/> when both apply.</summary>
+    public event Action<Guid>? PairingEnded;
     public event Action? ConnectionsChanged;
     public event Action<Guid, ControlFrame>? ApplicationFrameReceived;
     internal event Action<Guid, Guid>? DeliveryConfirmed;
@@ -62,11 +77,13 @@ public sealed class LanPairingHost : IAsyncDisposable
 
     internal LanPairingHost(IdentityStore identityStore, Func<SpkiPin, Guid?> resolvePeerId,
         IPeerTransportListener listener, IPeerTransportConnector connector,
-        Capability localCapabilities = Capability.Text | Capability.ChatMarkdown | Capability.ChatImages | Capability.ChatTyping)
+        Capability localCapabilities = Capability.Text | Capability.ChatMarkdown | Capability.ChatImages | Capability.ChatTyping,
+        Func<DateTimeOffset>? clock = null)
     {
         _identityStore = identityStore;
         _resolvePeerId = resolvePeerId;
         _localCapabilities = localCapabilities;
+        _clock = clock ?? (() => DateTimeOffset.UtcNow);
         _listener = listener;
         _connector = connector;
         _listener.ConnectionAccepted += OnConnectionAccepted;
@@ -75,7 +92,45 @@ public sealed class LanPairingHost : IAsyncDisposable
     public void Start()
     {
         _listener.Start();
+        _tickTimer = new Timer(_ => OnTimerTick(), null, TickInterval, TickInterval);
         DiagnosticLog.Current.Info("pairing.listener-started", "Mutual-TLS pairing listener is active.");
+    }
+
+    void OnTimerTick()
+    {
+        if (Interlocked.Exchange(ref _ticking, 1) == 1) return;
+        try { Tick(_clock()); }
+        catch (Exception ex)
+        {
+            // An exception that escapes a timer callback ends the process.
+            DiagnosticLog.Current.Error("pairing.tick-failed", "Pairing and connection maintenance failed.", ex);
+        }
+        finally { Volatile.Write(ref _ticking, 0); }
+    }
+
+    /// <summary>Expires old pairing requests (ADR-0002) and drops connections
+    /// that have been silent for longer than the lease (ADR-0001). Presence
+    /// frames arrive every 10 seconds, so a live connection is never silent
+    /// for that long.</summary>
+    internal void Tick(DateTimeOffset now)
+    {
+        List<PairingCeremonyCoordinator> ceremonies;
+        List<KeyValuePair<Guid, TlsPairingTransport>> silent;
+        lock (_gate)
+        {
+            ceremonies = _pairings.Values.Select(pairing => pairing.Ceremony).ToList();
+            silent = _connections
+                .Where(pair => now - pair.Value.LastReceivedAt > PeerConnectionStateMachine.LeaseTimeout)
+                .ToList();
+        }
+
+        foreach (var ceremony in ceremonies) ceremony.Tick(now);
+        _identityStore.PruneExpiredPairings(now);
+        foreach (var (peerId, transport) in silent)
+        {
+            DiagnosticLog.Current.Warning("peer.lease-expired", $"peer={peerId}");
+            OnConnectionDropped(peerId, transport);
+        }
     }
 
     public async Task ConnectAsync(IPEndPoint endpoint, Guid remotePeerId, SpkiPin advertisedSpki, CancellationToken cancellationToken)
@@ -111,19 +166,22 @@ public sealed class LanPairingHost : IAsyncDisposable
             var connection = await _connector.ConnectAsync(resolved, cancellationToken).ConfigureAwait(false);
             var remoteSpki = SpkiHash.Compute(connection.RemoteCertificate);
             var localNonce = PairingNonce.Generate();
-            await connection.SendAsync(new PairingNonceMessage
+            ControlFrame firstFrame;
+            try
             {
-                Nonce = localNonce,
-                PeerId = _identityStore.Identity.PeerId,
-                ProtocolVersion = Hello.CurrentProtocolVersion,
-                Intent = PairingIntent.Pair,
-            }.ToFrame(Guid.NewGuid()), cancellationToken).ConfigureAwait(false);
-
-            var firstFrame = await connection.ReceiveAsync(cancellationToken).ConfigureAwait(false)
-                ?? throw new InvalidOperationException("The peer closed the connection before pairing began.");
-            remotePeerId = PairingFrameCodec.DecodeNonce(firstFrame).PeerId;
+                await connection.SendAsync(PairingCeremonyCoordinator.CreateCommitment(
+                    _identityStore.Identity.SpkiSha256, _identityStore.Identity.PeerId, localNonce)
+                    .ToFrame(Guid.NewGuid()), cancellationToken).ConfigureAwait(false);
+                firstFrame = await ReceiveFirstFrameAsync(connection, cancellationToken).ConfigureAwait(false);
+                remotePeerId = PairingFrameCodec.DecodeCommitment(firstFrame).PeerId;
+            }
+            catch
+            {
+                await connection.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
             await BeginAsync(connection, remotePeerId, remoteSpki, cancellationToken, firstFrame,
-                localNonce, sendLocalNonce: false, manualEndpoint: endpoint).ConfigureAwait(false);
+                localNonce, localCommitmentSent: true, manualEndpoint: endpoint).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -132,12 +190,33 @@ public sealed class LanPairingHost : IAsyncDisposable
         }
     }
 
+    static async Task<ControlFrame> ReceiveFirstFrameAsync(IPeerTransportConnection connection, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(FirstFrameTimeout);
+        ControlFrame? frame;
+        try { frame = await connection.ReceiveAsync(timeout.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("The other PC did not start pairing in time.");
+        }
+
+        if (frame is null)
+            throw new InvalidOperationException("The other PC closed the connection before pairing began. Make sure that both PCs use the same Intercom version.");
+        // Versions before the commitment step sent the nonce first. Accepting
+        // that order would let an attacker switch the protection off.
+        if (frame.Type != ControlMessageType.PairingCommitment)
+            throw new InvalidOperationException("The other PC uses an older Intercom version. Update both PCs, then pair again.");
+        return frame;
+    }
+
     public async Task ConnectApprovedAsync(IPEndPoint endpoint, ApprovedPeer peer, CancellationToken cancellationToken)
     {
         if (peer.Revoked || peer.SpkiSha256 is not { } expectedSpki) return;
+        var attempt = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
         {
-            if (_connections.ContainsKey(peer.PeerId) || !_connecting.Add(peer.PeerId)) return;
+            if (_disposed || _connections.ContainsKey(peer.PeerId) || !_connecting.TryAdd(peer.PeerId, attempt)) return;
         }
 
         try
@@ -149,7 +228,13 @@ public sealed class LanPairingHost : IAsyncDisposable
                 await connection.DisposeAsync().ConfigureAwait(false);
                 throw new InvalidOperationException("The approved peer presented a different identity certificate.");
             }
-            EstablishApprovedConnection(peer.PeerId, connection);
+            if (_identityStore.FindApprovedBySpki(presented) is null)
+            {
+                // The user removed this device while the connection was opening.
+                await connection.DisposeAsync().ConfigureAwait(false);
+                return;
+            }
+            EstablishApprovedConnection(peer.PeerId, presented, connection, initiatedLocally: true);
             _identityStore.UpdateLastKnownEndpoint(peer.PeerId, endpoint.Address, endpoint.Port);
         }
         catch (Exception ex)
@@ -158,7 +243,12 @@ public sealed class LanPairingHost : IAsyncDisposable
         }
         finally
         {
-            lock (_gate) { _connecting.Remove(peer.PeerId); }
+            lock (_gate)
+            {
+                if (_connecting.TryGetValue(peer.PeerId, out var current) && ReferenceEquals(current, attempt))
+                    _connecting.Remove(peer.PeerId);
+            }
+            attempt.SetResult();
         }
     }
 
@@ -167,6 +257,11 @@ public sealed class LanPairingHost : IAsyncDisposable
         try
         {
             var resolved = await endpoint.ResolveAsync(cancellationToken).ConfigureAwait(false);
+            // A background attempt to the old address can be in progress. Wait
+            // for it, or this address would never be tried.
+            Task? inFlight;
+            lock (_gate) { inFlight = _connecting.GetValueOrDefault(peer.PeerId)?.Task; }
+            if (inFlight is not null) await inFlight.WaitAsync(cancellationToken).ConfigureAwait(false);
             await ConnectApprovedAsync(resolved, peer, cancellationToken).ConfigureAwait(false);
             if (ConnectedPeerIds.Contains(peer.PeerId))
                 _identityStore.UpdateLastKnownEndpoint(peer.PeerId, endpoint.Host, endpoint.Port);
@@ -185,39 +280,42 @@ public sealed class LanPairingHost : IAsyncDisposable
 
     async Task AcceptAsync(IPeerTransportConnection connection)
     {
-        var spki = SpkiHash.Compute(connection.RemoteCertificate);
+        SpkiPin? presented = null;
         try
         {
+            var spki = SpkiHash.Compute(connection.RemoteCertificate);
+            presented = spki;
             var approved = _identityStore.FindApprovedBySpki(spki);
             if (approved is not null && !approved.Revoked)
             {
-                EstablishApprovedConnection(approved.PeerId, connection);
+                EstablishApprovedConnection(approved.PeerId, spki, connection, initiatedLocally: false);
                 return;
             }
 
-            var firstFrame = await connection.ReceiveAsync(CancellationToken.None).ConfigureAwait(false)
-                ?? throw new InvalidOperationException("Pairing connection closed before identifying itself.");
-            var nonce = PairingFrameCodec.DecodeNonce(firstFrame);
+            var firstFrame = await ReceiveFirstFrameAsync(connection, CancellationToken.None).ConfigureAwait(false);
+            var commitment = PairingFrameCodec.DecodeCommitment(firstFrame);
             var discoveredPeerId = _resolvePeerId(spki);
-            if (discoveredPeerId is Guid expected && expected != nonce.PeerId)
+            if (discoveredPeerId is Guid expected && expected != commitment.PeerId)
                 throw new InvalidOperationException("The peer ID in the pairing request does not match its discovery advertisement.");
 
-            await BeginAsync(connection, nonce.PeerId, spki, CancellationToken.None, firstFrame).ConfigureAwait(false);
+            await BeginAsync(connection, commitment.PeerId, spki, CancellationToken.None, firstFrame).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            DiagnosticLog.Current.Error("pairing.inbound-failed", $"spki={spki}", ex);
+            DiagnosticLog.Current.Error("pairing.inbound-failed", $"spki={presented}", ex);
             await connection.DisposeAsync().ConfigureAwait(false);
         }
     }
 
     async Task BeginAsync(IPeerTransportConnection connection, Guid remotePeerId, SpkiPin remoteSpki, CancellationToken cancellationToken, ControlFrame? firstFrame = null,
-        PairingNonce? localNonce = null, bool sendLocalNonce = true, ManualPeerEndpoint? manualEndpoint = null)
+        PairingNonce? localNonce = null, bool localCommitmentSent = false, ManualPeerEndpoint? manualEndpoint = null)
     {
-        if (!_identityStore.StartPairing(remotePeerId, DateTimeOffset.UtcNow))
+        var now = _clock();
+        try { ReservePairing(connection.RemoteAddress, remotePeerId, now); }
+        catch
         {
             await connection.DisposeAsync().ConfigureAwait(false);
-            throw new InvalidOperationException("A pairing request for this peer is already active.");
+            throw;
         }
 
         var transport = new TlsPairingTransport(connection, firstFrame);
@@ -229,17 +327,16 @@ public sealed class LanPairingHost : IAsyncDisposable
             remoteSpki,
             remotePeerId,
             connection.RemoteCertificate.RawData,
-            DateTimeOffset.UtcNow,
-            localNonce: localNonce);
+            now,
+            localNonce: localNonce,
+            localCommitmentSent: localCommitmentSent);
 
-        lock (_gate)
+        bool added;
+        lock (_gate) { added = !_disposed && _pairings.TryAdd(remotePeerId, new ActivePairing(ceremony, transport)); }
+        if (!added)
         {
-            if (_pairings.ContainsKey(remotePeerId))
-            {
-                _identityStore.CompletePairing(remotePeerId);
-                throw new InvalidOperationException("A live pairing connection already exists for this peer.");
-            }
-            _pairings[remotePeerId] = new ActivePairing(ceremony, transport);
+            await transport.DisposeAsync().ConfigureAwait(false);
+            throw new InvalidOperationException("A live pairing connection already exists for this peer.");
         }
 
         ceremony.CodeReady += code =>
@@ -255,11 +352,44 @@ public sealed class LanPairingHost : IAsyncDisposable
             PromotePairingConnection(peer.PeerId, transport);
             Approved?.Invoke(peer);
         };
-        ceremony.Rejected += () => Remove(remotePeerId);
-        ceremony.Expired += () => Remove(remotePeerId);
+        ceremony.Rejected += () => EndPairing(remotePeerId, transport, ceremony.FailureReason);
+        ceremony.Expired += () => EndPairing(remotePeerId, transport, "The pairing request expired. Try again.");
+        transport.Dropped += () =>
+        {
+            ceremony.Cancel();
+            EndPairing(remotePeerId, transport,
+                "The other PC closed the connection before pairing was complete. Make sure that both PCs use the same Intercom version.");
+        };
 
-        transport.Start();
-        if (sendLocalNonce) await ceremony.StartAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            transport.Start();
+            await ceremony.StartAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            ceremony.Cancel();
+            EndPairing(remotePeerId, transport, failure: null);
+            throw;
+        }
+    }
+
+    /// <summary>Applies ADR-0002's limits: one request per peer, 5 attempts per
+    /// source and 20 in total per 10 minutes. The source is the network
+    /// address, because an attacker can make a new peer ID and certificate for
+    /// every attempt.</summary>
+    void ReservePairing(IPAddress remoteAddress, Guid remotePeerId, DateTimeOffset now)
+    {
+        if (!_identityStore.StartPairing(remotePeerId, now))
+            throw new InvalidOperationException("A pairing request for this peer is already active.");
+
+        var source = (remoteAddress.IsIPv4MappedToIPv6 ? remoteAddress.MapToIPv4() : remoteAddress).ToString();
+        bool allowed;
+        lock (_gate) { allowed = _rateLimiter.TryRecordAttempt(source, now); }
+        if (allowed) return;
+
+        _identityStore.CompletePairing(remotePeerId);
+        throw new InvalidOperationException("There were too many pairing attempts. Wait 10 minutes, then try again.");
     }
 
     internal void PromotePairingConnection(Guid peerId, TlsPairingTransport transport)
@@ -274,6 +404,7 @@ public sealed class LanPairingHost : IAsyncDisposable
         {
             _pairings.Remove(peerId);
             _connections.TryGetValue(peerId, out var existing);
+            transport.MarkReceived(_clock());
             if (!PairingConnectionPromotion.ShouldPromote(existing, transport)) return false;
             _connections[peerId] = transport;
             return true;
@@ -287,17 +418,30 @@ public sealed class LanPairingHost : IAsyncDisposable
         _ = transport.SendAsync(Hello.Current(_localCapabilities).ToFrame(Guid.NewGuid()), CancellationToken.None);
     }
 
-    void EstablishApprovedConnection(Guid peerId, IPeerTransportConnection connection)
+    void EstablishApprovedConnection(Guid peerId, SpkiPin remoteSpki, IPeerTransportConnection connection, bool initiatedLocally)
     {
-        var transport = new TlsPairingTransport(connection, null);
+        var transport = new TlsPairingTransport(connection, null, initiatedLocally);
+        transport.MarkReceived(_clock());
+        TlsPairingTransport? existing;
+        bool accepted;
         lock (_gate)
         {
-            if (_connections.ContainsKey(peerId))
+            _connections.TryGetValue(peerId, out existing);
+            accepted = !_disposed && (existing is null || DuplicateConnectionPolicy.ShouldReplace(
+                _identityStore.Identity.SpkiSha256, remoteSpki, existing.InitiatedLocally, initiatedLocally));
+            if (accepted)
             {
-                _ = transport.DisposeAsync();
-                return;
+                _connections[peerId] = transport;
+                _peerCapabilities.Remove(peerId);
             }
-            _connections[peerId] = transport;
+        }
+        if (!accepted) { _ = transport.DisposeAsync(); return; }
+        if (existing is not null)
+        {
+            DiagnosticLog.Current.Info("peer.connection-replaced", $"peer={peerId}");
+            _ = existing.DisposeAsync();
+            // Messages in progress on the old connection are lost (ADR-0001).
+            ConnectionDropped?.Invoke(peerId);
         }
         WireApprovedTransport(peerId, transport, alreadyStarted: false);
         _ = transport.SendAsync(Hello.Current(_localCapabilities).ToFrame(Guid.NewGuid()), CancellationToken.None);
@@ -314,10 +458,12 @@ public sealed class LanPairingHost : IAsyncDisposable
 
     void OnApprovedFrame(Guid peerId, TlsPairingTransport transport, ControlFrame frame)
     {
+        transport.MarkReceived(_clock());
         switch (frame.Type)
         {
             case ControlMessageType.Hello: ReceiveHello(peerId, frame); return;
             case ControlMessageType.Delivered: ReceiveDelivery(peerId, frame); return;
+            case ControlMessageType.PairingCommitment:
             case ControlMessageType.PairingNonce:
             case ControlMessageType.PairingConfirm:
             case ControlMessageType.PairingReject: return;
@@ -362,6 +508,7 @@ public sealed class LanPairingHost : IAsyncDisposable
             _connections.Remove(peerId);
             _peerCapabilities.Remove(peerId);
         }
+        _ = transport.DisposeAsync();
         DiagnosticLog.Current.Warning("peer.disconnected", $"peer={peerId}");
         ConnectionDropped?.Invoke(peerId);
         ConnectionsChanged?.Invoke();
@@ -412,7 +559,7 @@ public sealed class LanPairingHost : IAsyncDisposable
         lock (_gate)
         {
             if (!_pairings.TryGetValue(remotePeerId, out pairing!))
-                throw new InvalidOperationException("No active pairing request exists for this peer.");
+                throw new InvalidOperationException("This pairing request is no longer active. Start pairing again.");
         }
         return pairing.Ceremony.ConfirmLocalAsync(friendlyName, cancellationToken);
     }
@@ -451,11 +598,17 @@ public sealed class LanPairingHost : IAsyncDisposable
         return forgotten;
     }
 
-    void Remove(Guid peerId)
+    void EndPairing(Guid peerId, TlsPairingTransport transport, string? failure)
     {
-        ActivePairing? pairing;
-        lock (_gate) { _pairings.Remove(peerId, out pairing); }
-        if (pairing is not null) _ = pairing.Transport.DisposeAsync();
+        lock (_gate)
+        {
+            // An approved pairing already moved its transport to _connections.
+            if (!_pairings.TryGetValue(peerId, out var pairing) || !ReferenceEquals(pairing.Transport, transport)) return;
+            _pairings.Remove(peerId);
+        }
+        _ = transport.DisposeAsync();
+        if (failure is not null) PairingFailed?.Invoke(peerId, new InvalidOperationException(failure));
+        PairingEnded?.Invoke(peerId);
     }
 
     public async ValueTask DisposeAsync()
@@ -471,6 +624,7 @@ public sealed class LanPairingHost : IAsyncDisposable
             _connections.Clear();
             _connecting.Clear();
         }
+        _tickTimer?.Dispose();
         _listener.ConnectionAccepted -= OnConnectionAccepted;
         _listener.Dispose();
         foreach (var transport in transports) await transport.DisposeAsync().ConfigureAwait(false);
@@ -478,9 +632,14 @@ public sealed class LanPairingHost : IAsyncDisposable
 
     sealed record ActivePairing(PairingCeremonyCoordinator Ceremony, TlsPairingTransport Transport);
 
-    internal sealed class TlsPairingTransport(IPeerTransportConnection connection, ControlFrame? firstFrame) : IPairingTransport, IAsyncDisposable
+    internal sealed class TlsPairingTransport(IPeerTransportConnection connection, ControlFrame? firstFrame, bool initiatedLocally = false) : IPairingTransport, IAsyncDisposable
     {
         readonly CancellationTokenSource _cts = new();
+        long _lastReceivedUtcTicks;
+        int _disposed;
+        public bool InitiatedLocally => initiatedLocally;
+        public DateTimeOffset LastReceivedAt => new(Interlocked.Read(ref _lastReceivedUtcTicks), TimeSpan.Zero);
+        public void MarkReceived(DateTimeOffset now) => Interlocked.Exchange(ref _lastReceivedUtcTicks, now.UtcTicks);
         public event Action<ControlFrame>? FrameReceived;
         public event Action? Dropped;
         public IPAddress RemoteAddress => connection.RemoteAddress;
@@ -503,7 +662,7 @@ public sealed class LanPairingHost : IAsyncDisposable
                     FrameReceived?.Invoke(frame);
                 }
             }
-            catch (OperationCanceledException) { }
+            catch (Exception) when (_cts.IsCancellationRequested) { } // This side closed the connection.
             catch (Exception ex)
             {
                 DiagnosticLog.Current.Error("pairing.receive-failed", "TLS pairing receive loop failed.", ex);
@@ -513,6 +672,7 @@ public sealed class LanPairingHost : IAsyncDisposable
 
         public async ValueTask DisposeAsync()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
             _cts.Cancel();
             await connection.DisposeAsync().ConfigureAwait(false);
             _cts.Dispose();

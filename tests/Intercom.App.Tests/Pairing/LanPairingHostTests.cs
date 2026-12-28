@@ -16,7 +16,7 @@ public sealed class LanPairingHostTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "IntercomLanPairingTests_" + Guid.NewGuid());
 
-    [Fact(Skip = "Windows LAN integration QA: requires an interactive supported-Windows host with live loopback TLS.")]
+    [Fact]
     [Trait("Category", "WindowsLanIntegration")]
     public async Task ManualHostname_UsesSamePairingCeremony_AndPersistsHostname()
     {
@@ -43,7 +43,7 @@ public sealed class LanPairingHostTests : IDisposable
         Assert.Equal(bStore.Identity.SpkiSha256, aStore.ApprovedPeers[0].SpkiSha256);
     }
 
-    [Fact(Skip = "Windows LAN integration QA: requires an interactive supported-Windows host with live loopback TLS.")]
+    [Fact]
     [Trait("Category", "WindowsLanIntegration")]
     public async Task TwoRealTlsHosts_ShowSameCode_AndBothPersistApproval()
     {
@@ -82,7 +82,7 @@ public sealed class LanPairingHostTests : IDisposable
         Assert.Equal("PC A", bStore.ApprovedPeers[0].FriendlyName);
     }
 
-    [Fact(Skip = "Windows LAN integration QA: requires an interactive supported-Windows host with live loopback TLS.")]
+    [Fact]
     [Trait("Category", "WindowsLanIntegration")]
     public async Task ApprovedPeers_ReconnectAfterRestart_AndExchangeRealChat()
     {
@@ -128,7 +128,7 @@ public sealed class LanPairingHostTests : IDisposable
             .Single(card => card.MessageId == sentCard.MessageId).AckState == AttentionCardAckState.Acknowledged);
     }
 
-    [Fact(Skip = "Windows LAN integration QA: requires an interactive supported-Windows host with live loopback TLS.")]
+    [Fact]
     [Trait("Category", "WindowsLanIntegration")]
     public async Task ApprovedPeers_BroadcastPresenceToEveryConnectedPeer()
     {
@@ -174,7 +174,7 @@ public sealed class LanPairingHostTests : IDisposable
         Assert.Equal(Capability.Text | Capability.AttentionCards, lease.Capabilities);
     }
 
-    [Fact(Skip = "Windows LAN integration QA: requires an interactive supported-Windows host with live loopback TLS.")]
+    [Fact]
     [Trait("Category", "WindowsLanIntegration")]
     public async Task ForgetAsync_RevokesTrustAndDisconnectsTheLivePeer()
     {
@@ -347,6 +347,282 @@ public sealed class LanPairingHostTests : IDisposable
         Assert.DoesNotContain(remote.Identity.PeerId, host.ConnectedPeerIds);
         Assert.True(connectionChanges >= 3);
         Assert.True(listener.Disposed is false);
+    }
+
+    [Fact]
+    public async Task SimultaneousDial_BothPcsKeepTheSameConnection()
+    {
+        var a = Store("race-a");
+        var b = Store("race-b");
+        var aIsLower = TieBreak.Resolve(a.Identity.SpkiSha256, b.Identity.SpkiSha256) == TieBreakRole.InitiateAsClient;
+
+        // Each PC has its own outbound connection when the other one arrives.
+        var (aKeepsOutbound, aKeepsInbound) = await RaceAsync(a, b);
+        var (bKeepsOutbound, bKeepsInbound) = await RaceAsync(b, a);
+
+        Assert.Equal((aIsLower, !aIsLower), (aKeepsOutbound, aKeepsInbound));
+        Assert.Equal((!aIsLower, aIsLower), (bKeepsOutbound, bKeepsInbound));
+    }
+
+    static async Task<(bool Outbound, bool Inbound)> RaceAsync(IdentityStore local, IdentityStore remote)
+    {
+        var approved = Peer(remote, "Remote PC");
+        local.Approve(approved);
+        var outbound = new ControlledConnection(remote.Identity.Certificate);
+        var inbound = new ControlledConnection(remote.Identity.Certificate);
+        var listener = new FakeListener();
+        await using var host = new LanPairingHost(local, _ => null, listener, new FakeConnector(outbound));
+        await host.ConnectApprovedAsync(new IPEndPoint(IPAddress.Loopback, 41000), approved, CancellationToken.None);
+        listener.Accept(inbound);
+        await WaitUntilAsync(() => outbound.Disposed != inbound.Disposed);
+        Assert.Single(host.ConnectedPeerIds);
+        return (!outbound.Disposed, !inbound.Disposed);
+    }
+
+    [Fact]
+    public async Task ApprovedPeerWithADifferentCertificate_IsRefused()
+    {
+        var local = Store("pin-local");
+        var approved = Peer(Store("pin-remote"), "Remote PC");
+        local.Approve(approved);
+        var impostor = new ControlledConnection(Store("pin-impostor").Identity.Certificate);
+        await using var host = new LanPairingHost(local, _ => null, new FakeListener(), new FakeConnector(impostor));
+
+        await host.ConnectApprovedAsync(new IPEndPoint(IPAddress.Loopback, 41000), approved, CancellationToken.None);
+
+        Assert.True(impostor.Disposed);
+        Assert.Empty(impostor.Sent);
+        Assert.Empty(host.ConnectedPeerIds);
+    }
+
+    [Fact]
+    public async Task PeerRemovedWhileConnecting_DoesNotComeBack()
+    {
+        var local = Store("removed-local");
+        var remote = Store("removed-remote");
+        var approved = Peer(remote, "Remote PC");
+        local.Approve(approved);
+        // A separate copy, as a caller with an older snapshot would have.
+        var snapshot = Peer(remote, "Remote PC");
+        var connector = new PendingConnector();
+        await using var host = new LanPairingHost(local, _ => null, new FakeListener(), connector);
+        var connecting = host.ConnectApprovedAsync(new IPEndPoint(IPAddress.Loopback, 41000), snapshot, CancellationToken.None);
+
+        await host.ForgetAsync(remote.Identity.PeerId);
+        var connection = new ControlledConnection(remote.Identity.Certificate);
+        connector.Attempts[0].SetResult(connection);
+        await connecting;
+
+        Assert.True(connection.Disposed);
+        Assert.Empty(host.ConnectedPeerIds);
+    }
+
+    [Fact]
+    public async Task NewManualAddress_IsTriedAfterTheBackgroundAttemptFails()
+    {
+        var local = Store("manual-local");
+        var remote = Store("manual-remote");
+        var approved = Peer(remote, "Remote PC");
+        local.Approve(approved);
+        var connector = new PendingConnector();
+        await using var host = new LanPairingHost(local, _ => null, new FakeListener(), connector);
+        var failures = 0;
+        host.PairingFailed += (_, _) => failures++;
+        var background = host.ConnectApprovedAsync(new IPEndPoint(IPAddress.Loopback, 41000), approved, CancellationToken.None);
+        var manual = host.ConnectApprovedAsync(new ManualPeerEndpoint("127.0.0.1", 41001), approved, CancellationToken.None);
+
+        connector.Attempts[0].SetException(new IOException("offline"));
+        await background;
+        await WaitUntilAsync(() => connector.Attempts.Count == 2);
+        connector.Attempts[1].SetResult(new ControlledConnection(remote.Identity.Certificate));
+        await manual;
+
+        Assert.Single(host.ConnectedPeerIds);
+        Assert.Equal(0, failures);
+        Assert.Equal(41001, local.ApprovedPeers.Single().LastKnownPort);
+    }
+
+    [Fact]
+    public async Task ManualAddressThatFailsOrIsCancelled_IsReported()
+    {
+        var local = Store("fail-local");
+        var approved = Peer(Store("fail-remote"), "Remote PC");
+        local.Approve(approved);
+        var connector = new PendingConnector();
+        await using var host = new LanPairingHost(local, _ => null, new FakeListener(), connector);
+        var failures = new List<Guid>();
+        host.PairingFailed += (id, _) => failures.Add(id);
+        var address = new ManualPeerEndpoint("127.0.0.1", 41001);
+
+        var first = host.ConnectApprovedAsync(address, approved, CancellationToken.None);
+        await WaitUntilAsync(() => connector.Attempts.Count == 1);
+        using var cancelled = new CancellationTokenSource();
+        var waiting = host.ConnectApprovedAsync(address, approved, cancelled.Token);
+        cancelled.Cancel();
+        await waiting;
+        connector.Attempts[0].SetException(new IOException("offline"));
+        await first;
+
+        Assert.Equal([approved.PeerId, approved.PeerId], failures);
+    }
+
+    sealed class PendingConnector : IPeerTransportConnector
+    {
+        public List<TaskCompletionSource<IPeerTransportConnection>> Attempts { get; } = [];
+        public Task<IPeerTransportConnection> ConnectAsync(IPEndPoint endpoint, CancellationToken cancellationToken)
+        {
+            var attempt = new TaskCompletionSource<IPeerTransportConnection>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Attempts.Add(attempt);
+            return attempt.Task;
+        }
+    }
+
+    [Fact]
+    public async Task SecondInboundConnection_ReplacesTheDeadFirstOne()
+    {
+        var local = Store("inbound-local");
+        var remote = Store("inbound-remote");
+        local.Approve(Peer(remote, "Remote PC"));
+        var listener = new FakeListener();
+        var first = new ControlledConnection(remote.Identity.Certificate);
+        var second = new ControlledConnection(remote.Identity.Certificate);
+        await using var host = new LanPairingHost(local, _ => null, listener, new FakeConnector(first));
+
+        listener.Accept(first);
+        listener.Accept(second);
+
+        await WaitUntilAsync(() => first.Disposed);
+        Assert.False(second.Disposed);
+        Assert.Single(host.ConnectedPeerIds);
+    }
+
+    [Fact]
+    public async Task SilentConnection_IsDroppedAfterTheLease_ButAFrameRenewsIt()
+    {
+        var local = Store("lease-local");
+        var remote = Store("lease-remote");
+        var approved = Peer(remote, "Remote PC");
+        local.Approve(approved);
+        var now = DateTimeOffset.UtcNow;
+        var connection = new ControlledConnection(remote.Identity.Certificate);
+        await using var host = new LanPairingHost(local, _ => null, new FakeListener(), new FakeConnector(connection), clock: () => now);
+        var received = 0;
+        host.ApplicationFrameReceived += (_, _) => Interlocked.Increment(ref received);
+        await host.ConnectApprovedAsync(new IPEndPoint(IPAddress.Loopback, 41000), approved, CancellationToken.None);
+
+        now += TimeSpan.FromSeconds(29);
+        connection.Receive(new ControlFrame { Type = ControlMessageType.Presence, MessageId = Guid.NewGuid(), Payload = [1] });
+        await WaitUntilAsync(() => Volatile.Read(ref received) == 1);
+        now += TimeSpan.FromSeconds(29);
+        host.Tick(now);
+        Assert.Single(host.ConnectedPeerIds);
+
+        now += TimeSpan.FromSeconds(2);
+        host.Tick(now);
+        Assert.Empty(host.ConnectedPeerIds);
+        Assert.True(connection.Disposed);
+    }
+
+    [Fact]
+    public async Task PairingRequest_ExpiresAfterTwoMinutes_AndANewOneCanStart()
+    {
+        var local = Store("expiry-local");
+        var now = DateTimeOffset.UtcNow;
+        var listener = new FakeListener();
+        await using var host = PairingHost(local, listener, () => now);
+        var remote = Store("expiry-remote");
+        var ended = new List<Guid>();
+        host.PairingEnded += ended.Add;
+        var first = RequestPairing(listener, remote);
+        await WaitUntilAsync(() => HasSent(first, ControlMessageType.PairingNonce));
+
+        now += IdentityStore.PendingPairingExpiry + TimeSpan.FromSeconds(1);
+        host.Tick(now);
+
+        Assert.Equal([remote.Identity.PeerId], ended);
+        Assert.True(first.Disposed);
+        Assert.Empty(local.PendingPairings);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.ConfirmAsync(remote.Identity.PeerId, "Late", CancellationToken.None));
+        var second = RequestPairing(listener, remote);
+        await WaitUntilAsync(() => HasSent(second, ControlMessageType.PairingNonce));
+    }
+
+    [Fact]
+    public async Task DroppedPairingConnection_EndsTheRequest()
+    {
+        var local = Store("drop-local");
+        var remote = Store("drop-remote");
+        var listener = new FakeListener();
+        await using var host = PairingHost(local, listener, () => DateTimeOffset.UtcNow);
+        var ended = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.PairingEnded += id => ended.TrySetResult(id);
+        var connection = RequestPairing(listener, remote);
+        await WaitUntilAsync(() => HasSent(connection, ControlMessageType.PairingNonce));
+
+        connection.Complete();
+
+        Assert.Equal(remote.Identity.PeerId, await ended.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Empty(local.PendingPairings);
+    }
+
+    [Fact]
+    public async Task SixthPairingAttemptFromOneAddress_IsRefused_EvenWithNewIdentities()
+    {
+        var local = Store("limit-local");
+        var listener = new FakeListener();
+        await using var host = PairingHost(local, listener, () => DateTimeOffset.UtcNow);
+        for (var attempt = 0; attempt < PairingRateLimiter.MaxAttemptsPerSource; attempt++)
+        {
+            var allowed = RequestPairing(listener, Store($"limit-remote-{attempt}"));
+            await WaitUntilAsync(() => HasSent(allowed, ControlMessageType.PairingNonce));
+        }
+
+        var refused = RequestPairing(listener, Store("limit-remote-last"));
+
+        await WaitUntilAsync(() => refused.Disposed);
+        Assert.Empty(refused.Sent);
+        Assert.Equal(PairingRateLimiter.MaxAttemptsPerSource, local.PendingPairings.Count);
+    }
+
+    [Fact]
+    public async Task PeerThatSendsItsNonceFirst_IsRefused()
+    {
+        // This is how versions without the commitment step start.
+        var local = Store("old-local");
+        var remote = Store("old-remote");
+        var listener = new FakeListener();
+        await using var host = PairingHost(local, listener, () => DateTimeOffset.UtcNow);
+        var connection = new ControlledConnection(remote.Identity.Certificate);
+        connection.Receive(new PairingNonceMessage
+        {
+            Nonce = PairingNonce.Generate(),
+            PeerId = remote.Identity.PeerId,
+            ProtocolVersion = Hello.CurrentProtocolVersion,
+            Intent = PairingIntent.Pair,
+        }.ToFrame(Guid.NewGuid()));
+
+        listener.Accept(connection);
+
+        await WaitUntilAsync(() => connection.Disposed);
+        Assert.Empty(connection.Sent);
+        Assert.Empty(local.PendingPairings);
+    }
+
+    static LanPairingHost PairingHost(IdentityStore local, FakeListener listener, Func<DateTimeOffset> clock) =>
+        new(local, _ => null, listener, new QueueConnector(), clock: clock);
+
+    static ControlledConnection RequestPairing(FakeListener listener, IdentityStore remote)
+    {
+        var connection = new ControlledConnection(remote.Identity.Certificate);
+        connection.Receive(PairingCeremonyCoordinator.CreateCommitment(
+            remote.Identity.SpkiSha256, remote.Identity.PeerId, PairingNonce.Generate()).ToFrame(Guid.NewGuid()));
+        listener.Accept(connection);
+        return connection;
+    }
+
+    static bool HasSent(ControlledConnection connection, ControlMessageType type)
+    {
+        lock (connection.Sent) return connection.Sent.Any(frame => frame.Type == type);
     }
 
     [Fact]

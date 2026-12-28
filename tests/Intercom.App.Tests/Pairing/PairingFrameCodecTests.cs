@@ -1,4 +1,5 @@
 using Intercom.ControlChannel;
+using Intercom.Identity;
 using Intercom.Pairing;
 using Xunit;
 
@@ -25,6 +26,30 @@ public class PairingFrameCodecTests
         Assert.Equal(message.PeerId, decoded.PeerId);
         Assert.Equal(message.ProtocolVersion, decoded.ProtocolVersion);
         Assert.Equal(message.Intent, decoded.Intent);
+    }
+
+    [Fact]
+    public void CommitmentMessage_RoundTripsThroughFrame()
+    {
+        var message = PairingCeremonyCoordinator.CreateCommitment(
+            new SpkiPin(Enumerable.Repeat((byte)1, 32).ToArray()), Guid.NewGuid(), PairingNonce.Generate());
+
+        var frame = message.ToFrame(Guid.NewGuid());
+        var decoded = PairingFrameCodec.DecodeCommitment(frame);
+
+        Assert.Equal(ControlMessageType.PairingCommitment, frame.Type);
+        Assert.Equal(message.Commitment, decoded.Commitment);
+        Assert.Equal(message.PeerId, decoded.PeerId);
+        Assert.Equal(message.ProtocolVersion, decoded.ProtocolVersion);
+        Assert.Equal(message.Intent, decoded.Intent);
+    }
+
+    [Fact]
+    public void DecodeCommitment_TruncatedPayload_ThrowsMalformedFrame()
+    {
+        var frame = new ControlFrame { Type = ControlMessageType.PairingCommitment, MessageId = Guid.NewGuid(), Payload = [1, 2, 3] };
+
+        Assert.Throws<MalformedFrameException>(() => PairingFrameCodec.DecodeCommitment(frame));
     }
 
     [Fact]

@@ -135,6 +135,12 @@ public enum ControlMessageType : ushort
     ChatImageReceived = 21,
     ChatImageCancelled = 22,
     ChatImageFailed = 23,
+
+    /// <summary>Binds one side to its pairing nonce before either nonce is
+    /// revealed (ADR-0002). Always the first pairing frame in each direction.
+    /// Permitted on <see cref="ConnectionTrust.PairingOnly"/>. Encoded/decoded
+    /// by <c>Intercom.Pairing.PairingFrameCodec</c>.</summary>
+    PairingCommitment = 24,
 }
 
 /// <summary>

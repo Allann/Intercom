@@ -3,7 +3,18 @@ using Intercom.ControlChannel;
 
 namespace Intercom.Pairing;
 
-/// <summary>One side's nonce-exchange message
+/// <summary>One side's promise of a nonce it has not revealed yet. See
+/// <see cref="Pairing.PairingCommitment"/> for why this must come first.</summary>
+public sealed record PairingCommitmentMessage
+{
+    /// <summary>32-byte SHA-256 value from <see cref="Pairing.PairingCommitment.Compute"/>.</summary>
+    public required byte[] Commitment { get; init; }
+    public required Guid PeerId { get; init; }
+    public required int ProtocolVersion { get; init; }
+    public required PairingIntent Intent { get; init; }
+}
+
+/// <summary>One side's nonce reveal
 /// (docs/research/pairing-security.md step 1): a fresh nonce, this device's
 /// claimed peer ID, the protocol version, and the pairing intent. This is
 /// wire/display data, not itself the transcript — <see cref="PairingTranscript"/>
@@ -24,6 +35,14 @@ public sealed record PairingNonceMessage
 /// <see cref="ControlMessageType.Forgotten"/> all carry empty payloads — the
 /// frame's <see cref="ControlFrame.Type"/> alone is the entire signal, so
 /// there is nothing else to encode for them.
+///
+/// <c>PairingCommitment</c> payload layout (fixed 53 bytes, big-endian):
+/// <code>
+/// [0..32)  Commitment       32-byte SHA-256 value
+/// [32..48) PeerId           16-byte GUID
+/// [48..52) ProtocolVersion  int32
+/// [52..53) Intent           byte
+/// </code>
 ///
 /// <c>PairingNonce</c> payload layout (fixed 37 bytes, big-endian):
 /// <code>
@@ -87,6 +106,57 @@ public static class PairingFrameCodec
             PeerId = peerId,
             ProtocolVersion = protocolVersion,
             Intent = intent,
+        };
+    }
+
+    const int CommitmentPeerIdOffset = PairingCommitment.Length;
+    const int CommitmentProtocolVersionOffset = CommitmentPeerIdOffset + 16;
+    const int CommitmentIntentOffset = CommitmentProtocolVersionOffset + sizeof(int);
+    const int PairingCommitmentPayloadSize = CommitmentIntentOffset + sizeof(byte);
+
+    public static ControlFrame ToFrame(this PairingCommitmentMessage message, Guid messageId)
+    {
+        if (message.Commitment.Length != PairingCommitment.Length)
+        {
+            throw new ArgumentException(
+                $"A pairing commitment must be exactly {PairingCommitment.Length} bytes.", nameof(message));
+        }
+
+        var payload = new byte[PairingCommitmentPayloadSize];
+        var span = payload.AsSpan();
+        message.Commitment.CopyTo(span);
+        message.PeerId.TryWriteBytes(span.Slice(CommitmentPeerIdOffset, 16));
+        BinaryPrimitives.WriteInt32BigEndian(span.Slice(CommitmentProtocolVersionOffset, sizeof(int)), message.ProtocolVersion);
+        span[CommitmentIntentOffset] = (byte)message.Intent;
+
+        return new ControlFrame
+        {
+            Type = ControlMessageType.PairingCommitment,
+            MessageId = messageId,
+            Payload = payload,
+        };
+    }
+
+    /// <summary>Same untrusted-input discipline as <see cref="DecodeNonce"/>.</summary>
+    public static PairingCommitmentMessage DecodeCommitment(ControlFrame frame)
+    {
+        if (frame.Type != ControlMessageType.PairingCommitment)
+        {
+            throw new ArgumentException($"Frame is not a PairingCommitment frame (type {frame.Type}).", nameof(frame));
+        }
+        if (frame.Payload.Length != PairingCommitmentPayloadSize)
+        {
+            throw new MalformedFrameException(
+                $"PairingCommitment payload must be exactly {PairingCommitmentPayloadSize} bytes, got {frame.Payload.Length}.");
+        }
+
+        var span = frame.Payload.AsSpan();
+        return new PairingCommitmentMessage
+        {
+            Commitment = span[..PairingCommitment.Length].ToArray(),
+            PeerId = new Guid(span.Slice(CommitmentPeerIdOffset, 16)),
+            ProtocolVersion = BinaryPrimitives.ReadInt32BigEndian(span.Slice(CommitmentProtocolVersionOffset, sizeof(int))),
+            Intent = (PairingIntent)span[CommitmentIntentOffset],
         };
     }
 
