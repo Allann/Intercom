@@ -112,7 +112,10 @@ public sealed partial class MainWindow : Window, IResidentWindow
     // re-persisted as a no-op toggle.
     bool _suppressSpokenChatToggleHandler;
     OptimizedChatImage? _pendingChatImage;
+    CancellationTokenSource? _chatImagePreparation;
+    bool _isComposingWithIme;
     int _chatRenderQueued;
+    Guid? _renderedChatPeerId;
     readonly DispatcherQueueTimer _typingTimer;
     DateTimeOffset _lastTypingSignal;
     Flyout? _emojiFlyout;
@@ -842,10 +845,21 @@ public sealed partial class MainWindow : Window, IResidentWindow
 
     async void OnRemoveDeviceClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: Guid peerId } || _identityStore is null || _peerHost is null) return;
-        var peer = _identityStore.ApprovedPeers.FirstOrDefault(candidate => candidate.PeerId == peerId && !candidate.Revoked);
-        if (peer is null) return;
+        if (sender is not Button { Tag: Guid peerId } || _peerHost is null) return;
+        var peer = FindActivePeer(peerId);
+        if (peer is null || !await ConfirmDeviceRemovalAsync(peer)) return;
 
+        await ForgetMessagingPeerAsync(peerId);
+        await _peerHost.ForgetAsync(peerId);
+        DiagnosticLog.Current.Info("peer.forgotten", $"peer={peerId}");
+        UpdateDiscoveredPeers(_lastDiscoveredPeers);
+    }
+
+    ApprovedPeer? FindActivePeer(Guid peerId) =>
+        _identityStore?.ApprovedPeers.FirstOrDefault(peer => peer.PeerId == peerId && !peer.Revoked);
+
+    async Task<bool> ConfirmDeviceRemovalAsync(ApprovedPeer peer)
+    {
         var dialog = new ContentDialog
         {
             Title = $"Remove {peer.FriendlyName}?",
@@ -855,8 +869,11 @@ public sealed partial class MainWindow : Window, IResidentWindow
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = Content.XamlRoot,
         };
-        if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
+        return await ShowDialogAsync(dialog) == ContentDialogResult.Primary;
+    }
 
+    async Task ForgetMessagingPeerAsync(Guid peerId)
+    {
         if (_audioNegotiators.Remove(peerId, out var negotiator)) await negotiator.DisposeAsync();
         _audioSessions.Remove(peerId);
         _chatServices.Remove(peerId);
@@ -864,45 +881,62 @@ public sealed partial class MainWindow : Window, IResidentWindow
         _attentionCardTransports.Remove(peerId);
         _attentionCardRouters.Clear();
         _selectedFamilyPeerIds.Remove(peerId);
-        if (_selectedChatPeerId == peerId) _selectedChatPeerId = null;
+        if (_selectedChatPeerId == peerId) SelectChatPeer(null);
         if (_selectedAttentionPeerId == peerId) _selectedAttentionPeerId = null;
-        await _peerHost.ForgetAsync(peerId);
-        DiagnosticLog.Current.Info("peer.forgotten", $"peer={peerId}");
-        UpdateDiscoveredPeers(_lastDiscoveredPeers);
     }
+
+    bool IsConnected(Guid? peerId) => peerId is Guid id && _peerHost?.ConnectedPeerIds.Contains(id) == true;
 
     void ApplyFamilySelection()
     {
         if (_identityStore is null) return;
-        var selected = _identityStore.ApprovedPeers
-            .Where(peer => !peer.Revoked && _selectedFamilyPeerIds.Contains(peer.PeerId))
-            .ToList();
-        var primary = selected.FirstOrDefault(peer => _peerHost?.ConnectedPeerIds.Contains(peer.PeerId) == true);
-        _selectedChatPeerId = primary?.PeerId;
-        _selectedAttentionPeerId = primary?.PeerId;
-        _refreshingPeerChoices = true;
-        SelectPeerChoice(ChatRecipientCombo, primary?.PeerId);
-        SelectPeerChoice(ComposerRecipientCombo, primary?.PeerId);
-        SelectPeerChoice(HandsFreeRecipientCombo, primary?.PeerId);
-        _refreshingPeerChoices = false;
-        SelectedFamilyText.Text = selected.Count switch
-        {
-            0 => "Select who you want to reach",
-            1 => $"Selected: {selected[0].FriendlyName}",
-            _ => $"Group selected: {string.Join(", ", selected.Select(peer => peer.FriendlyName))}",
-        };
-        HandsFreeStatusText.Text = selected.Count == 0
-            ? "Select an online family member from the Family list."
-            : selected.Count == 1 ? $"Push-to-talk with {selected[0].FriendlyName}." : $"Group push-to-talk · {selected.Count} members.";
-        var groupVisible = selected.Count > 1;
-        GroupFloorPanel.Visibility = groupVisible ? Visibility.Visible : Visibility.Collapsed;
-        GroupFloorRow.Height = groupVisible ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-        VoicePanel.RowSpacing = groupVisible ? 14 : 0;
+        var selected = ActivePeers(_identityStore).Where(peer => _selectedFamilyPeerIds.Contains(peer.PeerId)).ToList();
+        var primary = selected.FirstOrDefault(peer => IsConnected(peer.PeerId));
+        // The conversation stays in view when the connection drops, so that
+        // the user can see and send again what was not delivered.
+        var chatPeer = primary ?? (selected.Count == 1 ? selected[0] : null);
+        SelectMessagingPeers(chatPeer, primary);
+        ShowFamilySelection(selected);
         UpdateMessagingEnabled();
         RenderChatSpokenToggle();
         RenderChatMessages();
         RenderAttentionCardShelf();
         RenderVoiceControls();
+    }
+
+    static IEnumerable<ApprovedPeer> ActivePeers(IdentityStore identityStore) =>
+        identityStore.ApprovedPeers.Where(peer => !peer.Revoked);
+
+    void SelectMessagingPeers(ApprovedPeer? chatPeer, ApprovedPeer? connectedPeer)
+    {
+        var chatPeerId = chatPeer?.PeerId;
+        var connectedPeerId = connectedPeer?.PeerId;
+        SelectChatPeer(chatPeerId);
+        _selectedAttentionPeerId = connectedPeerId;
+        _refreshingPeerChoices = true;
+        SelectPeerChoice(ChatRecipientCombo, chatPeerId);
+        SelectPeerChoice(ComposerRecipientCombo, connectedPeerId);
+        SelectPeerChoice(HandsFreeRecipientCombo, connectedPeerId);
+        _refreshingPeerChoices = false;
+    }
+
+    void ShowFamilySelection(IReadOnlyList<ApprovedPeer> selected)
+    {
+        (SelectedFamilyText.Text, HandsFreeStatusText.Text) = selected switch
+        {
+            [] => ("Select who you want to reach", "Select an online family member from the Family list."),
+            [var peer] => ($"Selected: {peer.FriendlyName}", $"Push-to-talk with {peer.FriendlyName}."),
+            _ => ($"Group selected: {string.Join(", ", selected.Select(peer => peer.FriendlyName))}",
+                $"Group push-to-talk · {selected.Count} members."),
+        };
+        ShowGroupFloor(selected.Count > 1);
+    }
+
+    void ShowGroupFloor(bool groupVisible)
+    {
+        GroupFloorPanel.Visibility = groupVisible ? Visibility.Visible : Visibility.Collapsed;
+        GroupFloorRow.Height = groupVisible ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        VoicePanel.RowSpacing = groupVisible ? 14 : 0;
     }
 
     static void SelectPeerChoice(ComboBox combo, Guid? peerId)
@@ -994,31 +1028,22 @@ public sealed partial class MainWindow : Window, IResidentWindow
     void RefreshMessagingPeers()
     {
         if (_peerHost is null || _identityStore is null) return;
-        var peers = _identityStore.ApprovedPeers.Where(peer => !peer.Revoked).ToList();
+        var peers = ActivePeers(_identityStore).ToList();
         foreach (var peer in peers)
         {
-            if (!_chatServices.ContainsKey(peer.PeerId))
-            {
-                var chat = new RichChatService(_peerHost.CreateChatTransport(peer.PeerId));
-                chat.MessageReceived += message => OnIncomingChatMessage(peer.PeerId, message);
-                chat.Conversation.MessageAdded += _ => QueueChatRender();
-                chat.Conversation.MessageUpdated += _ => QueueChatRender();
-                chat.PeerTypingChanged += _ => _dispatcherQueue.TryEnqueue(RenderTypingIndicator);
-                _chatServices[peer.PeerId] = chat;
-
-                var cardTransport = _peerHost.CreateAttentionCardTransport(peer.PeerId);
-                var cards = new AttentionCardService(cardTransport);
-                cards.CardReceived += card => OnIncomingAttentionCard(peer.PeerId, card);
-                cards.Conversation.CardAdded += _ => _dispatcherQueue.TryEnqueue(RenderAttentionCardShelf);
-                cards.Conversation.CardUpdated += _ => _dispatcherQueue.TryEnqueue(RenderAttentionCardShelf);
-                _attentionCardServices[peer.PeerId] = cards;
-                _attentionCardTransports[peer.PeerId] = cardTransport;
-                _attentionCardRouters.Clear();
-            }
+            if (!_chatServices.ContainsKey(peer.PeerId)) AddMessagingServices(_peerHost, peer.PeerId);
         }
+        ShowPeerChoices(peers);
+        UpdateMessagingEnabled();
+        RefreshAudioPeers(peers);
+        ApplyFamilySelection();
+    }
+
+    void ShowPeerChoices(IReadOnlyList<ApprovedPeer> peers)
+    {
         var choices = peers.Select(peer =>
         {
-            var online = _peerHost.ConnectedPeerIds.Contains(peer.PeerId);
+            var online = IsConnected(peer.PeerId);
             return new PeerChoice(peer.PeerId, peer.FriendlyName,
                 $"{peer.FriendlyName} ({RemotePresenceLabel(peer.PeerId, online)})");
         }).ToList();
@@ -1028,12 +1053,28 @@ public sealed partial class MainWindow : Window, IResidentWindow
         HandsFreeRecipientCombo.ItemsSource = choices.ToList();
         ChatRecipientCombo.SelectedIndex = choices.FindIndex(choice => choice.PeerId == _selectedChatPeerId);
         ComposerRecipientCombo.SelectedIndex = choices.FindIndex(choice => choice.PeerId == _selectedAttentionPeerId);
-        _selectedChatPeerId = (ChatRecipientCombo.SelectedItem as PeerChoice)?.PeerId;
+        SelectChatPeer((ChatRecipientCombo.SelectedItem as PeerChoice)?.PeerId);
         _selectedAttentionPeerId = (ComposerRecipientCombo.SelectedItem as PeerChoice)?.PeerId;
         _refreshingPeerChoices = false;
-        UpdateMessagingEnabled();
-        RefreshAudioPeers(peers);
-        ApplyFamilySelection();
+    }
+
+    void AddMessagingServices(LanPairingHost peerHost, Guid peerId)
+    {
+        var chat = new RichChatService(peerHost.CreateChatTransport(peerId));
+        chat.MessageReceived += message => OnIncomingChatMessage(peerId, message);
+        chat.Conversation.MessageAdded += _ => QueueChatRender();
+        chat.Conversation.MessageUpdated += _ => QueueChatRender();
+        chat.PeerTypingChanged += _ => _dispatcherQueue.TryEnqueue(RenderTypingIndicator);
+        _chatServices[peerId] = chat;
+
+        var cardTransport = peerHost.CreateAttentionCardTransport(peerId);
+        var cards = new AttentionCardService(cardTransport);
+        cards.CardReceived += card => OnIncomingAttentionCard(peerId, card);
+        cards.Conversation.CardAdded += _ => _dispatcherQueue.TryEnqueue(RenderAttentionCardShelf);
+        cards.Conversation.CardUpdated += _ => _dispatcherQueue.TryEnqueue(RenderAttentionCardShelf);
+        _attentionCardServices[peerId] = cards;
+        _attentionCardTransports[peerId] = cardTransport;
+        _attentionCardRouters.Clear();
     }
 
     void RefreshAudioPeers(IReadOnlyList<ApprovedPeer> peers)
@@ -1179,31 +1220,57 @@ public sealed partial class MainWindow : Window, IResidentWindow
             && _audioSessions.TryGetValue(choice.PeerId, out var session)) session.PlayTestTone();
     }
 
+    RichChatService? SelectedChatService =>
+        _selectedChatPeerId is Guid peerId ? _chatServices.GetValueOrDefault(peerId) : null;
+
+    ChatComposerState DescribeChatComposer()
+    {
+        var service = SelectedChatService;
+        return new ChatComposerState
+        {
+            IsDirectChat = _selectedFamilyPeerIds.Count == 1 && IsConnected(_selectedChatPeerId),
+            IsGroup = _selectedFamilyPeerIds.Count > 1,
+            PeerSupportsImages = service?.SupportsImages == true,
+            IsSendingImage = service?.IsSendingImage == true,
+            IsPreparingImage = _chatImagePreparation is not null,
+            HasImage = _pendingChatImage is not null,
+            Text = ChatInputBox.Text,
+        };
+    }
+
+    void SelectChatPeer(Guid? peerId)
+    {
+        if (peerId == _selectedChatPeerId) return;
+        if (SelectedChatService is { } previous) _ = SignalTypingAsync(previous, false);
+        _selectedChatPeerId = peerId;
+        RenderTypingIndicator();
+    }
+
+    async Task SignalTypingAsync(RichChatService service, bool typing)
+    {
+        _lastTypingSignal = typing ? DateTimeOffset.UtcNow : default;
+        try { await service.SetTypingAsync(typing, CancellationToken.None); }
+        catch (Exception ex) { DiagnosticLog.Current.Warning("chat.typing-signal-failed", ex.GetType().Name); }
+    }
+
     void UpdateMessagingEnabled()
     {
         if (_peerHost is null) return;
-        var directChat = _selectedFamilyPeerIds.Count == 1
-            && _selectedChatPeerId is Guid chatPeer && _peerHost.ConnectedPeerIds.Contains(chatPeer);
-        var richService = _selectedChatPeerId is Guid selectedPeer && _chatServices.TryGetValue(selectedPeer, out var candidate) ? candidate : null;
-        var textLimit = _pendingChatImage is null ? RichChatService.MaxMessageCharacters : RichChatService.MaxCaptionCharacters;
-        ChatSendButton.IsEnabled = directChat && ChatInputBox.Text.Length <= textLimit
-            && (_pendingChatImage is not null || !string.IsNullOrWhiteSpace(ChatInputBox.Text));
-        ChatInputBox.IsEnabled = directChat;
-        ChatImageButton.IsEnabled = directChat && _pendingChatImage is null && richService?.SupportsImages == true;
-        ChatEmojiButton.IsEnabled = directChat;
-        ChatInputBox.PlaceholderText = _selectedFamilyPeerIds.Count > 1 ? "Group chat is not supported yet"
-            : richService is { SupportsImages: false } ? "Text only · peer update required for images" : "Type Markdown…";
-        var canSendAttention = _selectedAttentionPeerId is Guid cardPeer && _peerHost.ConnectedPeerIds.Contains(cardPeer);
+        var composer = DescribeChatComposer();
+        ChatSendButton.IsEnabled = composer.CanSend;
+        ChatInputBox.IsEnabled = composer.IsDirectChat;
+        ChatImageButton.IsEnabled = composer.CanAttachImage;
+        ChatEmojiButton.IsEnabled = composer.IsDirectChat;
+        ChatInputBox.PlaceholderText = composer.Placeholder;
+        var canSendAttention = IsConnected(_selectedAttentionPeerId);
         foreach (var button in AttentionPresetButtonsPanel.Children.OfType<Button>()) button.IsEnabled = canSendAttention;
-        HandsFreeButton.IsEnabled = _handsFreeActive ||
-            HandsFreeRecipientCombo.SelectedItem is PeerChoice handsFreePeer
-            && _peerHost.ConnectedPeerIds.Contains(handsFreePeer.PeerId);
+        HandsFreeButton.IsEnabled = _handsFreeActive || IsConnected((HandsFreeRecipientCombo.SelectedItem as PeerChoice)?.PeerId);
     }
 
     void OnChatRecipientChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_refreshingPeerChoices) return;
-        _selectedChatPeerId = (ChatRecipientCombo.SelectedItem as PeerChoice)?.PeerId;
+        SelectChatPeer((ChatRecipientCombo.SelectedItem as PeerChoice)?.PeerId);
         UpdateMessagingEnabled();
         RenderChatSpokenToggle();
         RenderChatMessages();
@@ -1254,8 +1321,9 @@ public sealed partial class MainWindow : Window, IResidentWindow
         });
     }
 
-    void ShowChatChime()
+    void ShowChatChime(string text = "🔔 New message")
     {
+        ChatChimeNotice.Text = text;
         ChatChimeNotice.Visibility = Visibility.Visible;
         _chatChimeHideTimer.Stop();
         _chatChimeHideTimer.Start();
@@ -1268,25 +1336,31 @@ public sealed partial class MainWindow : Window, IResidentWindow
 
     void OnChatInputKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
-        if (e.Key != Windows.System.VirtualKey.Enter) return;
+        if (e.Key != Windows.System.VirtualKey.Enter || _isComposingWithIme) return;
         var shift = InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
         if (shift) return;
         e.Handled = true;
         _ = SendChatAsync();
     }
 
+    void OnChatCompositionStarted(TextBox sender, TextCompositionStartedEventArgs args) => _isComposingWithIme = true;
+
+    void OnChatCompositionEnded(TextBox sender, TextCompositionEndedEventArgs args) => _isComposingWithIme = false;
+
     async Task SendChatAsync()
     {
-        var text = ChatInputBox.Text;
-        if (_pendingChatImage is null && string.IsNullOrWhiteSpace(text)) return;
-        if (text.Length > (_pendingChatImage is null ? RichChatService.MaxMessageCharacters : RichChatService.MaxCaptionCharacters)) return;
-        if (_selectedFamilyPeerIds.Count != 1) return;
-        var peerId = _selectedFamilyPeerIds.Single();
-        if (_peerHost?.ConnectedPeerIds.Contains(peerId) != true || !_chatServices.TryGetValue(peerId, out var service)) return;
+        if (!DescribeChatComposer().CanSend || SelectedChatService is not { } service) return;
 
+        var text = ChatInputBox.Text;
         var image = _pendingChatImage;
         ClearPendingChatImage();
         ChatInputBox.Text = "";
+        await SendChatContentAsync(service, image, text);
+    }
+
+    /// <summary>A send that fails stays in the conversation as undelivered.</summary>
+    async Task SendChatContentAsync(RichChatService service, OptimizedChatImage? image, string text)
+    {
         try
         {
             if (image is null) await service.SendTextAsync(text, CancellationToken.None);
@@ -1295,43 +1369,31 @@ public sealed partial class MainWindow : Window, IResidentWindow
         catch (Exception ex)
         {
             DiagnosticLog.Current.Error("chat.send-failed", "Chat send failed.", ex);
+            ShowChatChime("Message could not be sent");
         }
-    }
-
-    async Task SendChatTextAsync(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text)) return;
-        ChatInputBox.Text = text;
-        await SendChatAsync();
+        finally { UpdateMessagingEnabled(); }
     }
 
     async void OnChatInputChanged(object sender, TextChangedEventArgs e)
     {
         UpdateChatCharacterCount();
         UpdateMessagingEnabled();
-        if (_selectedChatPeerId is not Guid peerId || !_chatServices.TryGetValue(peerId, out var service)) return;
+        if (SelectedChatService is not { } service) return;
         var typing = !string.IsNullOrWhiteSpace(ChatInputBox.Text);
         if (!typing || DateTimeOffset.UtcNow - _lastTypingSignal >= TimeSpan.FromSeconds(3))
-        {
-            _lastTypingSignal = DateTimeOffset.UtcNow;
-            try { await service.SetTypingAsync(typing, CancellationToken.None); } catch { }
-        }
+            await SignalTypingAsync(service, typing);
     }
 
     void UpdateChatCharacterCount()
     {
-        var limit = _pendingChatImage is null ? RichChatService.MaxMessageCharacters : RichChatService.MaxCaptionCharacters;
-        var remaining = limit - ChatInputBox.Text.Length;
-        ChatCharacterCount.Text = $"{remaining:N0} remaining";
-        ChatCharacterCount.Foreground = remaining < 0 ? DndRed : Ink;
-        ChatCharacterCount.Visibility = remaining < 200 ? Visibility.Visible : Visibility.Collapsed;
+        var composer = DescribeChatComposer();
+        ChatCharacterCount.Text = $"{composer.RemainingCharacters:N0} remaining";
+        ChatCharacterCount.Foreground = composer.RemainingCharacters < 0 ? DndRed : Ink;
+        ChatCharacterCount.Visibility = composer.ShowsRemainingCharacters ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    void RenderTypingIndicator()
-    {
-        var visible = _selectedChatPeerId is Guid peerId && _chatServices.TryGetValue(peerId, out var service) && service.IsPeerTyping;
-        ChatTypingText.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-    }
+    void RenderTypingIndicator() =>
+        ChatTypingText.Visibility = SelectedChatService?.IsPeerTyping == true ? Visibility.Visible : Visibility.Collapsed;
 
     async void OnChooseChatImage(object sender, RoutedEventArgs e)
     {
@@ -1357,8 +1419,13 @@ public sealed partial class MainWindow : Window, IResidentWindow
         {
             var data = Clipboard.GetContent();
             if (!data.Contains(StandardDataFormats.Bitmap)) return;
+            if (!DescribeChatComposer().CanAttachImage)
+            {
+                // Text that is on the clipboard with the image can still be pasted.
+                e.Handled = !data.Contains(StandardDataFormats.Text);
+                return;
+            }
             e.Handled = true;
-            if (_pendingChatImage is not null) return;
             var reference = await data.GetBitmapAsync();
             using var source = await reference.OpenReadAsync();
             await AttachChatImageAsync(source.AsStreamForRead());
@@ -1371,13 +1438,13 @@ public sealed partial class MainWindow : Window, IResidentWindow
 
     void OnChatDragOver(object sender, DragEventArgs e)
     {
-        if (_pendingChatImage is null && e.DataView.Contains(StandardDataFormats.StorageItems))
+        if (DescribeChatComposer().CanAttachImage && e.DataView.Contains(StandardDataFormats.StorageItems))
             e.AcceptedOperation = DataPackageOperation.Copy;
     }
 
     async void OnChatDrop(object sender, DragEventArgs e)
     {
-        if (_pendingChatImage is not null || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        if (!DescribeChatComposer().CanAttachImage || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         try
         {
             var file = (await e.DataView.GetStorageItemsAsync()).OfType<StorageFile>().FirstOrDefault();
@@ -1392,35 +1459,61 @@ public sealed partial class MainWindow : Window, IResidentWindow
 
     async Task AttachChatImageAsync(Stream source)
     {
+        // The composer can change while a picker is open or while the clipboard is read.
+        if (!DescribeChatComposer().CanAttachImage)
+        {
+            source.Dispose();
+            return;
+        }
+
+        using var preparation = new CancellationTokenSource();
+        _chatImagePreparation = preparation;
         ChatAttachmentPreview.Visibility = Visibility.Visible;
-        ChatAttachmentDetails.Text = "Optimizing…";
-        ChatSendButton.IsEnabled = false;
+        ChatAttachmentTitle.Text = "Optimizing…";
+        ChatAttachmentDetails.Text = "";
+        UpdateMessagingEnabled();
         try
         {
-            _pendingChatImage = await ChatImageOptimizer.OptimizeAsync(source, CancellationToken.None);
-            UpdateChatCharacterCount();
-            ChatAttachmentThumbnail.Source = await ChatImageBitmap.CreateThumbnailAsync(_pendingChatImage);
-            ChatAttachmentDetails.Text = $"{_pendingChatImage.Width} × {_pendingChatImage.Height} · {_pendingChatImage.Bytes.Length / 1024:N0} KiB · {_pendingChatImage.Format}";
+            await PrepareChatImageAsync(source, preparation.Token);
         }
         catch (Exception ex)
         {
-            ShowChatImageError(ex);
+            // Without an error if the user removed the image while it was prepared.
+            if (!preparation.IsCancellationRequested) ShowChatImageError(ex);
         }
-        finally { source.Dispose(); UpdateMessagingEnabled(); }
+        finally
+        {
+            source.Dispose();
+            if (_chatImagePreparation == preparation) _chatImagePreparation = null;
+            UpdateChatCharacterCount();
+            UpdateMessagingEnabled();
+        }
+    }
+
+    async Task PrepareChatImageAsync(Stream source, CancellationToken cancellationToken)
+    {
+        var image = await ChatImageOptimizer.OptimizeAsync(source, cancellationToken);
+        var thumbnail = await ChatImageBitmap.CreateThumbnailAsync(image);
+        cancellationToken.ThrowIfCancellationRequested();
+        _pendingChatImage = image;
+        ChatAttachmentThumbnail.Source = thumbnail;
+        ChatAttachmentTitle.Text = "Image ready";
+        ChatAttachmentDetails.Text = $"{image.Width} × {image.Height} · {image.Bytes.Length / 1024:N0} KiB · {image.Format}";
     }
 
     void ShowChatImageError(Exception ex)
     {
         DiagnosticLog.Current.Error("chat.image-prepare-failed", "Image attachment preparation failed.", ex);
         ClearPendingChatImage();
-        ChatChimeNotice.Text = ex is ChatImageUnreadableException ? ex.Message : "Image could not be prepared";
-        ShowChatChime();
+        ShowChatChime(ex is ChatImageUnreadableException or ChatImageTooLargeException ? ex.Message : "Image could not be prepared");
     }
 
     void OnRemoveChatAttachment(object sender, RoutedEventArgs e) => ClearPendingChatImage();
 
     void ClearPendingChatImage()
     {
+        _chatImagePreparation?.Cancel();
+        _chatImagePreparation = null;
         _pendingChatImage = null;
         UpdateChatCharacterCount();
         ChatAttachmentThumbnail.Source = null;
@@ -1449,7 +1542,8 @@ public sealed partial class MainWindow : Window, IResidentWindow
                 ChatInputBox.Focus(FocusState.Programmatic);
             };
             _emojiFlyout = new Flyout { Content = new StackPanel { Children = { search, category, grid } } };
-            Filter();
+            // The recent emoji can be different each time.
+            _emojiFlyout.Opening += (_, _) => Filter();
         }
         _emojiFlyout.ShowAt(ChatEmojiButton);
     }
@@ -1489,6 +1583,7 @@ public sealed partial class MainWindow : Window, IResidentWindow
         {
             Interlocked.Exchange(ref _chatRenderQueued, 0);
             RenderChatMessages();
+            UpdateMessagingEnabled();
         });
     }
 
@@ -1511,74 +1606,98 @@ public sealed partial class MainWindow : Window, IResidentWindow
 
     void RenderChatMessagesCore()
     {
+        var followsEnd = _renderedChatPeerId != _selectedChatPeerId || IsChatNearEnd(ChatScrollViewer.ScrollableHeight);
+        _renderedChatPeerId = _selectedChatPeerId;
         ChatMessagesPanel.Children.Clear();
-        if (_selectedChatPeerId is not Guid peerId || !_chatServices.TryGetValue(peerId, out var service)) return;
+        if (SelectedChatService is not { } service) return;
         foreach (var message in service.Conversation.Messages)
         {
-            ChatMessagesPanel.Children.Add(BuildChatMessageBubble(message));
+            ChatMessagesPanel.Children.Add(BuildChatMessageBubble(service, message));
         }
+        if (followsEnd) ScrollChatToEnd();
     }
 
-    Border BuildChatMessageBubble(ChatMessage message)
+    bool IsChatNearEnd(double scrollableHeight)
+    {
+        const double nearEnd = 40;
+        return ChatScrollViewer.VerticalOffset >= scrollableHeight - nearEnd;
+    }
+
+    void ScrollChatToEnd()
+    {
+        ChatScrollViewer.UpdateLayout();
+        ChatScrollViewer.ChangeView(null, ChatScrollViewer.ScrollableHeight, null, disableAnimation: true);
+        // Applies the new offset now. The next redraw can come before the next frame.
+        ChatScrollViewer.UpdateLayout();
+    }
+
+    /// <summary>The typing line and a taller composer make the message area
+    /// smaller. The newest message must stay in view.</summary>
+    void OnChatMessagesSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var lostHeight = e.PreviousSize.Height - e.NewSize.Height;
+        if (IsChatNearEnd(ChatScrollViewer.ScrollableHeight - lostHeight)) ScrollChatToEnd();
+    }
+
+    Border BuildChatMessageBubble(RichChatService service, ChatMessage message)
     {
         var isMine = message.Direction == ChatMessageDirection.Sent;
-        var textColor = isMine ? Paper : Ink;
-        var content = new StackPanel { Spacing = 4 };
-        if (message.ContentKind == ChatContentKind.Image)
-        {
-            if (message.Image is not null)
-            {
-                var imageControl = new Image { MaxWidth = ChatImageBitmap.ThumbnailMaxWidth, MaxHeight = ChatImageBitmap.ThumbnailMaxHeight, Stretch = Stretch.Uniform };
-                imageControl.Tapped += (_, _) => ShowChatImage(message.Image);
-                content.Children.Add(imageControl);
-                _ = ChatImageBitmap.ShowThumbnailAsync(imageControl, message.Image);
-                if (message.Direction == ChatMessageDirection.Sent && message.TransferState == ChatTransferState.Sending)
-                {
-                    var cancel = new Button { Content = "Cancel", FontSize = 9 };
-                    cancel.Click += (_, _) =>
-                    {
-                        if (_selectedChatPeerId is Guid id && _chatServices.TryGetValue(id, out var rich)) _ = rich.CancelOutgoingImageAsync(message.MessageId, CancellationToken.None);
-                    };
-                    content.Children.Add(cancel);
-                }
-            }
-            else
-            {
-                content.Children.Add(new TextBlock { Text = message.TransferState == ChatTransferState.Failed ? "Image not received" : "Receiving image…", Foreground = textColor });
-                content.Children.Add(new ProgressBar { Minimum = 0, Maximum = 1, Value = message.TransferProgress, IsIndeterminate = message.TransferProgress <= 0 });
-                if (message.Direction == ChatMessageDirection.Received && message.TransferState == ChatTransferState.Receiving)
-                {
-                    var cancel = new Button { Content = "Cancel", FontSize = 9 };
-                    cancel.Click += (_, _) =>
-                    {
-                        if (_selectedChatPeerId is Guid id && _chatServices.TryGetValue(id, out var rich)) _ = rich.CancelImageAsync(message.MessageId, CancellationToken.None);
-                    };
-                    content.Children.Add(cancel);
-                }
-            }
-        }
-        if (!string.IsNullOrWhiteSpace(message.Text)) content.Children.Add(BuildMarkdownBlock(message.Text, textColor));
-        content.Children.Add(new TextBlock { Text = DescribeDeliveryState(message), FontSize = 9, Opacity = 0.75, Foreground = textColor });
-
-        if (message.DeliveryState == ChatDeliveryState.Undelivered)
-        {
-            var resendButton = new Button { Content = "Resend", FontSize = 9, Background = Mustard, Foreground = Ink };
-            resendButton.Click += (_, _) =>
-            {
-                if (message.ContentKind == ChatContentKind.Image && message.Image is not null && _selectedChatPeerId is Guid id && _chatServices.TryGetValue(id, out var rich))
-                    _ = rich.SendImageAsync(message.Image, message.Text, CancellationToken.None);
-                else _ = SendChatTextAsync(message.Text);
-            };
-            content.Children.Add(resendButton);
-        }
-
         return new Border
         {
-            Child = content, Background = isMine ? Teal : Paper, BorderBrush = Ink,
+            Child = BuildChatMessageContent(service, message, isMine ? Paper : Ink),
+            Background = isMine ? Teal : Paper, BorderBrush = Ink,
             BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(10),
             Padding = new Thickness(10, 6, 10, 6), MaxWidth = 280,
             HorizontalAlignment = isMine ? HorizontalAlignment.Right : HorizontalAlignment.Left,
         };
+    }
+
+    StackPanel BuildChatMessageContent(RichChatService service, ChatMessage message, Brush textColor)
+    {
+        var content = new StackPanel { Spacing = 4 };
+        if (message.ContentKind == ChatContentKind.Image) AddChatImage(content, message, textColor);
+        if (message.IsTransferringImage) content.Children.Add(BuildCancelTransferButton(service, message));
+        if (!string.IsNullOrWhiteSpace(message.Text)) content.Children.Add(BuildMarkdownBlock(message.Text, textColor));
+        content.Children.Add(new TextBlock { Text = message.StatusText, FontSize = 9, Opacity = 0.75, Foreground = textColor });
+        if (message.CanResend) content.Children.Add(BuildResendButton(service, message));
+        return content;
+    }
+
+    void AddChatImage(StackPanel content, ChatMessage message, Brush textColor)
+    {
+        if (message.Image is { } image)
+        {
+            // A fixed size keeps the scroll position correct while the image loads.
+            var (width, height) = ChatImageLayout.Fit(image.Width, image.Height, ChatImageBitmap.ThumbnailMaxWidth, ChatImageBitmap.ThumbnailMaxHeight);
+            var control = new Image { Width = width, Height = height, Stretch = Stretch.Uniform };
+            control.Tapped += (_, _) => ShowChatImage(image);
+            content.Children.Add(control);
+            _ = ChatImageBitmap.ShowThumbnailAsync(control, image);
+            return;
+        }
+        content.Children.Add(new TextBlock { Text = message.IsTransferringImage ? "Receiving image…" : "Image not received", Foreground = textColor });
+        if (message.IsTransferringImage)
+            content.Children.Add(new ProgressBar { Minimum = 0, Maximum = 1, Value = message.TransferProgress, IsIndeterminate = message.TransferProgress <= 0 });
+    }
+
+    static Button BuildCancelTransferButton(RichChatService service, ChatMessage message)
+    {
+        var cancel = new Button { Content = "Cancel", FontSize = 9 };
+        cancel.Click += (_, _) => _ = message.Direction == ChatMessageDirection.Sent
+            ? service.CancelOutgoingImageAsync(message.MessageId, CancellationToken.None)
+            : service.CancelImageAsync(message.MessageId, CancellationToken.None);
+        return cancel;
+    }
+
+    /// <summary>Sends the content again as a new message. It does not use the
+    /// composer, which can hold a different message.</summary>
+    Button BuildResendButton(RichChatService service, ChatMessage message)
+    {
+        var resend = new Button { Content = "Resend", FontSize = 9, Background = Mustard, Foreground = Ink };
+        resend.IsEnabled = DescribeChatComposer() is { IsDirectChat: true } composer
+            && (message.Image is null || !composer.IsSendingImage);
+        resend.Click += (_, _) => _ = SendChatContentAsync(service, message.Image, message.Text);
+        return resend;
     }
 
     RichTextBlock BuildMarkdownBlock(string source, Brush foreground)
@@ -1587,29 +1706,33 @@ public sealed partial class MainWindow : Window, IResidentWindow
         var paragraph = new Paragraph();
         foreach (var inline in ChatMarkdown.Parse(source).Inlines)
         {
-            if (inline is ChatLinkRun link)
-            {
-                var hyperlink = new Hyperlink();
-                hyperlink.Inlines.Add(new Run { Text = link.Text });
-                ToolTipService.SetToolTip(hyperlink, link.Destination.Host);
-                hyperlink.Click += (_, _) => _ = OpenChatLinkAsync(link);
-                paragraph.Inlines.Add(hyperlink);
-            }
-            else if (inline is ChatTextRun text)
-            {
-                var run = new Run
-                {
-                    Text = text.Text,
-                    FontWeight = text.Bold ? FontWeights.Bold : FontWeights.Normal,
-                    FontStyle = text.Italic ? Windows.UI.Text.FontStyle.Italic : Windows.UI.Text.FontStyle.Normal,
-                    TextDecorations = text.Strikethrough ? Windows.UI.Text.TextDecorations.Strikethrough : Windows.UI.Text.TextDecorations.None,
-                };
-                if (text.Code) run.FontFamily = new FontFamily("Consolas");
-                paragraph.Inlines.Add(run);
-            }
+            if (inline is ChatLinkRun link) paragraph.Inlines.Add(BuildHyperlink(link, foreground));
+            else if (inline is ChatTextRun text) paragraph.Inlines.Add(BuildTextRun(text));
         }
         block.Blocks.Add(paragraph);
         return block;
+    }
+
+    Hyperlink BuildHyperlink(ChatLinkRun link, Brush foreground)
+    {
+        var hyperlink = new Hyperlink { Foreground = foreground };
+        hyperlink.Inlines.Add(new Run { Text = link.Text });
+        ToolTipService.SetToolTip(hyperlink, link.Destination.AbsoluteUri);
+        hyperlink.Click += (_, _) => _ = OpenChatLinkAsync(link);
+        return hyperlink;
+    }
+
+    static Run BuildTextRun(ChatTextRun text)
+    {
+        var run = new Run
+        {
+            Text = text.Text,
+            FontWeight = text.Bold ? FontWeights.Bold : FontWeights.Normal,
+            FontStyle = text.Italic ? Windows.UI.Text.FontStyle.Italic : Windows.UI.Text.FontStyle.Normal,
+            TextDecorations = text.Strikethrough ? Windows.UI.Text.TextDecorations.Strikethrough : Windows.UI.Text.TextDecorations.None,
+        };
+        if (text.Code) run.FontFamily = new FontFamily("Consolas");
+        return run;
     }
 
     async Task OpenChatLinkAsync(ChatLinkRun link)
@@ -1628,27 +1751,22 @@ public sealed partial class MainWindow : Window, IResidentWindow
 
     void ShowChatImage(OptimizedChatImage image)
     {
-        RootShellGrid.IsHitTestVisible = false;
         RootShellGrid.Opacity = 0.55;
-        var workArea = DisplayArea.GetFromWindowId(AppWin.Id, DisplayAreaFallback.Primary).WorkArea;
-        var viewer = new ChatImageViewerWindow(image, workArea);
-        viewer.Closed += (_, _) => { RootShellGrid.IsHitTestVisible = true; RootShellGrid.Opacity = 1; };
-        viewer.Activate();
+        var viewer = new ChatImageViewerWindow(image, Hwnd);
+        viewer.Closed += (_, _) => { RootShellGrid.Opacity = 1; Activate(); };
+        viewer.ShowModal();
     }
 
-    static string DescribeDeliveryState(ChatMessage message)
+    /// <summary>Keeps the composer in view: a long conversation scrolls in its
+    /// own panel and does not make the page longer.</summary>
+    void OnShellSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (message.TransferState == ChatTransferState.RecipientCancelled) return "recipient cancelled";
-        if (message.TransferState == ChatTransferState.Cancelled) return "cancelled";
-        if (message.TransferState == ChatTransferState.Failed) return "image not received";
-        if (message.Direction == ChatMessageDirection.Received) return "received";
-        if (message.ContentKind == ChatContentKind.Image && message.TransferState == ChatTransferState.Sending)
-            return $"sending… {message.TransferProgress:P0}";
-        return message.DeliveryState switch
-        {
-            ChatDeliveryState.Pending => "sending...", ChatDeliveryState.Delivered => "delivered",
-            ChatDeliveryState.Undelivered => "undelivered", _ => "",
-        };
+        const double minimum = 400;
+        const double margin = 40;
+        // With one row of panels, the other content of the page must also fit.
+        var isOneRow = SecondaryRegionsRow.Height.Value == 0 && !SecondaryRegionsRow.Height.IsAuto;
+        var others = isOneRow ? RootShellGrid.ActualHeight - PrimaryRegionsRow.ActualHeight : margin;
+        ChatPanel.MaxHeight = Math.Max(minimum, ShellScrollViewer.ActualHeight - others);
     }
 
     // ---- Issue #25: attention-card composer + shelf ----

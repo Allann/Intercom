@@ -46,7 +46,10 @@ public static class ChatImageFrameCodec
     }
 
     static bool HasValidSize(int total, int width, int height) =>
-        total > 0 && total <= ChatImageOptimizer.MaxTransferBytes && width > 0 && height > 0;
+        total > 0 && total <= ChatImageOptimizer.MaxTransferBytes && IsValidEdge(width) && IsValidEdge(height);
+
+    // A small file can declare a very large image, which uses all memory when it is shown.
+    static bool IsValidEdge(int pixels) => pixels is > 0 and <= ChatImageOptimizer.MaximumEdge;
 
     static bool HasValidFormat(ChatImageFormat format) =>
         format is ChatImageFormat.Jpeg or ChatImageFormat.Png;

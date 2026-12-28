@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Concentus" />
+    <PackageReference Include="FullEmojiList" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="Serilog" />
     <PackageReference Include="Serilog.Sinks.File" />

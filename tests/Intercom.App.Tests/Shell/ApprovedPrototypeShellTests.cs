@@ -222,7 +222,7 @@ public sealed class ApprovedPrototypeShellTests
 
         Assert.DoesNotContain("HandsFreeButton.IsEnabled = false;", codeBehind);
         Assert.Contains("HandsFreeButton.IsEnabled = _handsFreeActive ||", codeBehind);
-        Assert.Contains("_peerHost.ConnectedPeerIds.Contains(handsFreePeer.PeerId)", codeBehind);
+        Assert.Contains("IsConnected((HandsFreeRecipientCombo.SelectedItem as PeerChoice)?.PeerId)", codeBehind);
     }
 
     [Fact]
@@ -301,7 +301,7 @@ public sealed class ApprovedPrototypeShellTests
         var codeBehind = File.ReadAllText(CodeBehindPath);
 
         Assert.Contains("x:Name=\"GroupFloorPanel\"", xaml);
-        Assert.Contains("var groupVisible = selected.Count > 1", codeBehind);
+        Assert.Contains("ShowGroupFloor(selected.Count > 1)", codeBehind);
         Assert.Contains("GroupFloorPanel.Visibility = groupVisible", codeBehind);
     }
 
@@ -382,8 +382,8 @@ public sealed class ApprovedPrototypeShellTests
         Assert.Contains("Shift", codeBehind);
         Assert.Contains("BuildMarkdownBlock", codeBehind);
         Assert.Contains("OpenChatLinkAsync", codeBehind);
-        Assert.Contains("Group chat is not supported yet", codeBehind);
-        Assert.Contains("DisplayArea.GetFromWindowId(AppWin.Id", codeBehind);
+        Assert.Contains("PlaceholderText = composer.Placeholder", codeBehind);
+        Assert.Contains("DisplayArea.GetFromWindowId(ownerId", File.ReadAllText(viewerPath));
         Assert.Contains("RectInt32 workArea", File.ReadAllText(viewerPath));
         Assert.DoesNotContain("Save", File.ReadAllText(viewerPath));
     }

@@ -2,7 +2,7 @@
     x:Class="Intercom.App.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Stretch">
+    <ScrollViewer x:Name="ShellScrollViewer" SizeChanged="OnShellSizeChanged" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Stretch">
         <Grid x:Name="RootShellGrid" Background="#FFF4E8CE" RequestedTheme="Light" Padding="16,20,24,32">
             <Grid.Resources>
                 <Style x:Key="ComicButtonStyle" TargetType="Button">
@@ -152,21 +152,21 @@
                                             <CheckBox x:Name="SpokenChatCheckBox" Content="Read incoming messages aloud" Checked="OnSpokenChatToggled" Unchecked="OnSpokenChatToggled"/>
                                             <TextBlock x:Name="ChatChimeNotice" Text="🔔 New message" FontSize="11" FontWeight="Bold" Foreground="#FFB6502F" Visibility="Collapsed"/>
                                         </StackPanel>
-                                        <ScrollViewer Grid.Row="3" x:Name="ChatScrollViewer" MinHeight="250" VerticalAlignment="Stretch"><StackPanel x:Name="ChatMessagesPanel" Spacing="6"/></ScrollViewer>
+                                        <ScrollViewer Grid.Row="3" x:Name="ChatScrollViewer" SizeChanged="OnChatMessagesSizeChanged" MinHeight="250" VerticalAlignment="Stretch"><StackPanel x:Name="ChatMessagesPanel" Spacing="6"/></ScrollViewer>
                                         <Grid x:Name="ChatComposerGrid" Grid.Row="4" RowSpacing="4">
                                             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                             <TextBlock Grid.Row="0" x:Name="ChatTypingText" Text="Typing…" FontSize="10" FontStyle="Italic" Visibility="Collapsed"/>
                                             <Border Grid.Row="1" x:Name="ChatAttachmentPreview" Background="#FFFFF8E8" BorderBrush="#FF2B1D14" BorderThickness="1" CornerRadius="8" Padding="6" Visibility="Collapsed">
                                                 <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="56"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                     <Image x:Name="ChatAttachmentThumbnail" Width="56" Height="56" Stretch="UniformToFill"/>
-                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="Image ready" FontWeight="Bold"/><TextBlock x:Name="ChatAttachmentDetails" FontSize="9"/></StackPanel>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock x:Name="ChatAttachmentTitle" FontWeight="Bold"/><TextBlock x:Name="ChatAttachmentDetails" FontSize="9"/></StackPanel>
                                                     <Button Grid.Column="2" Content="Remove" Click="OnRemoveChatAttachment"/>
                                                 </Grid>
                                             </Border>
                                             <Grid Grid.Row="2" ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                 <Button x:Name="ChatImageButton" Grid.Column="0" Content="🖼" ToolTipService.ToolTip="Share an image" Click="OnChooseChatImage"/>
                                                 <Button x:Name="ChatEmojiButton" Grid.Column="1" Content="😊" ToolTipService.ToolTip="Insert emoji" Click="OnShowEmojiPicker"/>
-                                                <TextBox x:Name="ChatInputBox" Grid.Column="2" PlaceholderText="Type Markdown…" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="120" KeyDown="OnChatInputKeyDown" TextChanged="OnChatInputChanged" Paste="OnChatPaste"/>
+                                                <TextBox x:Name="ChatInputBox" Grid.Column="2" PlaceholderText="Type Markdown…" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="120" PreviewKeyDown="OnChatInputKeyDown" TextCompositionStarted="OnChatCompositionStarted" TextCompositionEnded="OnChatCompositionEnded" TextChanged="OnChatInputChanged" Paste="OnChatPaste"/>
                                                 <Button x:Name="ChatSendButton" Grid.Column="3" Content="Send" Style="{StaticResource SmallComicButtonStyle}" Background="#FF2F6F6B" Foreground="#FFFBF4E4" Click="OnChatSendClick"/>
                                             </Grid>
                                             <TextBlock Grid.Row="3" x:Name="ChatCharacterCount" HorizontalAlignment="Right" FontSize="9" Visibility="Collapsed"/>
@@ -175,7 +175,7 @@
                                 </Border>
                             </Grid>
 
-                            <Grid x:Name="AttentionRegionsGrid" Grid.Row="2" ColumnSpacing="16" RowSpacing="14" VerticalAlignment="Bottom">
+                            <Grid x:Name="AttentionRegionsGrid" Grid.Row="2" SizeChanged="OnShellSizeChanged" ColumnSpacing="16" RowSpacing="14" VerticalAlignment="Bottom">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="AttentionComposerColumn" Width="460"/></Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition x:Name="AttentionComposerRow" Height="0"/></Grid.RowDefinitions>
                                 <VisualStateManager.VisualStateGroups>

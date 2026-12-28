@@ -21,7 +21,7 @@ public sealed record ChatMarkdownDocument(IReadOnlyList<ChatInline> Inlines, str
 /// executable; unsupported Markdown remains visible as ordinary text.</summary>
 public static partial class ChatMarkdown
 {
-    [GeneratedRegex(@"!\[[^\]]*\]\([^\)]*\)|\[([^\]]+)\]\((https://[^\s\)]+)\)|https://[^\s<>()]+|\*\*([^*\r\n]+)\*\*|~~([^~\r\n]+)~~|`([^`\r\n]+)`|\*([^*\r\n]+)\*", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"!\[[^\[\]]*\]\([^()]*\)|\[([^\[\]]+)\]\((https://[^\s\)]+)\)|https://[^\s<>()]+|\*\*([^*\r\n]+)\*\*|~~([^~\r\n]+)~~|`([^`\r\n]+)`|\*([^*\r\n]+)\*", RegexOptions.IgnoreCase)]
     private static partial Regex InlinePattern();
 
     public static ChatMarkdownDocument Parse(string source)
@@ -39,7 +39,7 @@ public static partial class ChatMarkdown
 
         internal ChatMarkdownDocument Parse(string source)
         {
-            foreach (var line in source.Replace("\r", "").Split('\n')) ParseLine(line);
+            foreach (var line in NormalizeLineBreaks(source).Split('\n')) ParseLine(line);
             var text = _plain.ToString();
             var speech = string.Concat(_runs.Select(SpeechFor)).Replace("│ ", "").Replace("• ", "");
             return new ChatMarkdownDocument(_runs, text, NormalizeForSpeech(speech));
@@ -82,8 +82,8 @@ public static partial class ChatMarkdown
         {
             var value = match.Value;
             if (value.StartsWith("![", StringComparison.Ordinal)) { AddText(value); return; }
-            if (match.Groups[1].Success) { AddConfirmedLink(match); return; }
-            if (value.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) { AddSharedLink(value); return; }
+            if (match.Groups[1].Success) { AddLink(value, match.Groups[1].Value, match.Groups[2].Value, requiresConfirmation: true); return; }
+            if (value.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) { AddBareLink(value); return; }
             AddFormattedMatch(match);
         }
 
@@ -95,17 +95,19 @@ public static partial class ChatMarkdown
             AddFormatted(match.Groups[6].Value, italic: true);
         }
 
-        void AddConfirmedLink(Match match)
+        void AddBareLink(string value)
         {
-            var label = match.Groups[1].Value;
-            _runs.Add(new ChatLinkRun(label, new Uri(match.Groups[2].Value, UriKind.Absolute), true));
-            _plain.Append(label);
+            var link = value.TrimEnd('.', ',', ';', ':', '!', '?', '\'', '"');
+            AddLink(link, link, link, requiresConfirmation: false);
+            AddText(value[link.Length..]);
         }
 
-        void AddSharedLink(string value)
+        /// <summary>A peer can send a link that is not valid. It stays as text.</summary>
+        void AddLink(string source, string label, string destination, bool requiresConfirmation)
         {
-            _runs.Add(new ChatLinkRun(value, new Uri(value, UriKind.Absolute), false));
-            _plain.Append(value);
+            if (!Uri.TryCreate(destination, UriKind.Absolute, out var uri)) { AddText(source); return; }
+            _runs.Add(new ChatLinkRun(label, uri, requiresConfirmation));
+            _plain.Append(label);
         }
 
         void AddText(string text)
@@ -125,6 +127,9 @@ public static partial class ChatMarkdown
             ? link.Destination.Host : run.Text;
     }
 
+    /// <summary>A WinUI TextBox separates its lines with a carriage return only.</summary>
+    internal static string NormalizeLineBreaks(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
+
     static string NormalizeForSpeech(string text) =>
-        Regex.Replace(text.Replace("\r", ""), @"[ \t]*\n[ \t]*", " ").Trim();
+        Regex.Replace(text, @"[ \t]*\n[ \t]*", " ").Trim();
 }

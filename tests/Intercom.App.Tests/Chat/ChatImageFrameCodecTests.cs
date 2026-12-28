@@ -14,6 +14,8 @@ public sealed class ChatImageFrameCodecTests
     [InlineData(ChatImageOptimizer.MaxTransferBytes + 1, 1, 1, ChatImageFormat.Jpeg)]
     [InlineData(1, 0, 1, ChatImageFormat.Jpeg)]
     [InlineData(1, 1, 0, ChatImageFormat.Jpeg)]
+    [InlineData(1, ChatImageOptimizer.MaximumEdge + 1, 1, ChatImageFormat.Png)]
+    [InlineData(1, 1, ChatImageOptimizer.MaximumEdge + 1, ChatImageFormat.Png)]
     [InlineData(1, 1, 1, (ChatImageFormat)99)]
     public void DecodeStart_RejectsEachInvalidMetadataBoundary(int total, int width, int height, ChatImageFormat format)
     {

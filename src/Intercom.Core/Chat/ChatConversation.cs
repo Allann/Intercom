@@ -107,6 +107,23 @@ public sealed class ChatConversation
             DeliveryState = delivery ?? existing.DeliveryState,
         });
 
+    /// <summary>Records the progress of an image that is still in transfer.
+    /// Returns false, and changes nothing, when the transfer has ended (for
+    /// example cancelled or failed): an ended transfer never starts again.</summary>
+    public bool UpdateImageProgress(Guid messageId, double progress)
+    {
+        ChatMessage updated;
+        lock (_gate)
+        {
+            var index = _messages.FindIndex(message => message.MessageId == messageId);
+            if (index < 0 || !_messages[index].IsTransferringImage) return false;
+            updated = _messages[index] with { TransferProgress = Math.Clamp(progress, 0, 1) };
+            _messages[index] = updated;
+        }
+        MessageUpdated?.Invoke(updated);
+        return true;
+    }
+
     /// <summary>Transitions a still-<see cref="ChatDeliveryState.Pending"/>
     /// sent message to <see cref="ChatDeliveryState.Delivered"/> — the
     /// mechanical Delivered receipt arrived while still connected. A no-op
