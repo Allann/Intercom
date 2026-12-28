@@ -4,9 +4,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics;
-using Windows.Storage.Streams;
 using WinRT.Interop;
 
 namespace Intercom.App.Chat;
@@ -27,7 +25,7 @@ public sealed class ChatImageViewerWindow : Window
         Activated += async (_, _) =>
         {
             if (control.Source is not null) return;
-            control.Source = await CreateBitmapAsync(image.Bytes);
+            await ChatImageBitmap.ShowFullSizeAsync(control, image);
             SizeToDisplay(image.Width, image.Height);
         };
     }
@@ -42,15 +40,5 @@ public sealed class ChatImageViewerWindow : Window
         var height = Math.Max(180, (int)Math.Ceiling(imageHeight * scale) + chrome);
         appWindow.Resize(new SizeInt32(width, height));
         appWindow.Move(new PointInt32(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2));
-    }
-
-    static async Task<BitmapImage> CreateBitmapAsync(byte[] bytes)
-    {
-        var stream = new InMemoryRandomAccessStream();
-        using (var writer = new DataWriter(stream)) { writer.WriteBytes(bytes); await writer.StoreAsync(); }
-        stream.Seek(0);
-        var bitmap = new BitmapImage();
-        bitmap.SetSource(stream);
-        return bitmap;
     }
 }
