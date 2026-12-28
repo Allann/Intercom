@@ -112,6 +112,7 @@ public sealed partial class MainWindow : Window, IResidentWindow
     // re-persisted as a no-op toggle.
     bool _suppressSpokenChatToggleHandler;
     OptimizedChatImage? _pendingChatImage;
+    int _chatRenderQueued;
     readonly DispatcherQueueTimer _typingTimer;
     DateTimeOffset _lastTypingSignal;
     Flyout? _emojiFlyout;
@@ -1000,8 +1001,8 @@ public sealed partial class MainWindow : Window, IResidentWindow
             {
                 var chat = new RichChatService(_peerHost.CreateChatTransport(peer.PeerId));
                 chat.MessageReceived += message => OnIncomingChatMessage(peer.PeerId, message);
-                chat.Conversation.MessageAdded += _ => _dispatcherQueue.TryEnqueue(RenderChatMessages);
-                chat.Conversation.MessageUpdated += _ => _dispatcherQueue.TryEnqueue(RenderChatMessages);
+                chat.Conversation.MessageAdded += _ => QueueChatRender();
+                chat.Conversation.MessageUpdated += _ => QueueChatRender();
                 chat.PeerTypingChanged += _ => _dispatcherQueue.TryEnqueue(RenderTypingIndicator);
                 _chatServices[peer.PeerId] = chat;
 
@@ -1398,7 +1399,7 @@ public sealed partial class MainWindow : Window, IResidentWindow
         {
             _pendingChatImage = await ChatImageOptimizer.OptimizeAsync(source, CancellationToken.None);
             UpdateChatCharacterCount();
-            ChatAttachmentThumbnail.Source = await CreateBitmapAsync(_pendingChatImage.Bytes);
+            ChatAttachmentThumbnail.Source = await ChatImageBitmap.CreateThumbnailAsync(_pendingChatImage);
             ChatAttachmentDetails.Text = $"{_pendingChatImage.Width} × {_pendingChatImage.Height} · {_pendingChatImage.Bytes.Length / 1024:N0} KiB · {_pendingChatImage.Format}";
         }
         catch (Exception ex)
@@ -1425,20 +1426,6 @@ public sealed partial class MainWindow : Window, IResidentWindow
         ChatAttachmentThumbnail.Source = null;
         ChatAttachmentPreview.Visibility = Visibility.Collapsed;
         UpdateMessagingEnabled();
-    }
-
-    static async Task<BitmapImage> CreateBitmapAsync(byte[] bytes)
-    {
-        var stream = new InMemoryRandomAccessStream();
-        using (var writer = new DataWriter(stream))
-        {
-            writer.WriteBytes(bytes);
-            await writer.StoreAsync();
-        }
-        stream.Seek(0);
-        var bitmap = new BitmapImage();
-        bitmap.SetSource(stream);
-        return bitmap;
     }
 
     void OnShowEmojiPicker(object sender, RoutedEventArgs e)
@@ -1493,6 +1480,18 @@ public sealed partial class MainWindow : Window, IResidentWindow
         _suppressSpokenChatToggleHandler = false;
     }
 
+    /// <summary>Can be called on any thread. An image transfer reports progress
+    /// many times, so calls that arrive before the next redraw share it.</summary>
+    void QueueChatRender()
+    {
+        if (Interlocked.Exchange(ref _chatRenderQueued, 1) != 0) return;
+        _dispatcherQueue.TryEnqueue(() =>
+        {
+            Interlocked.Exchange(ref _chatRenderQueued, 0);
+            RenderChatMessages();
+        });
+    }
+
     void RenderChatMessages()
     {
         try
@@ -1529,10 +1528,10 @@ public sealed partial class MainWindow : Window, IResidentWindow
         {
             if (message.Image is not null)
             {
-                var imageControl = new Image { MaxWidth = 240, MaxHeight = 180, Stretch = Stretch.Uniform };
+                var imageControl = new Image { MaxWidth = ChatImageBitmap.ThumbnailMaxWidth, MaxHeight = ChatImageBitmap.ThumbnailMaxHeight, Stretch = Stretch.Uniform };
                 imageControl.Tapped += (_, _) => ShowChatImage(message.Image);
                 content.Children.Add(imageControl);
-                _ = SetImageSourceAsync(imageControl, message.Image.Bytes);
+                _ = ChatImageBitmap.ShowThumbnailAsync(imageControl, message.Image);
                 if (message.Direction == ChatMessageDirection.Sent && message.TransferState == ChatTransferState.Sending)
                 {
                     var cancel = new Button { Content = "Cancel", FontSize = 9 };
@@ -1626,8 +1625,6 @@ public sealed partial class MainWindow : Window, IResidentWindow
         }
         await Windows.System.Launcher.LaunchUriAsync(link.Destination);
     }
-
-    static async Task SetImageSourceAsync(Image control, byte[] bytes) => control.Source = await CreateBitmapAsync(bytes);
 
     void ShowChatImage(OptimizedChatImage image)
     {
